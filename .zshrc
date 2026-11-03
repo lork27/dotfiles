@@ -240,3 +240,10 @@ if [[ "$OSTYPE" == darwin* ]]; then
     command claude --settings "{\"theme\":\"$theme\"}" "$@"
   }
 fi
+
+# bun completions
+[ -s "/home/lork/.bun/_bun" ] && source "/home/lork/.bun/_bun"
+
+# bun
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$BUN_INSTALL/bin:$PATH"
