@@ -53,6 +53,7 @@ may request a password or confirmation.
 The script installs and configures:
 
 - Git
+- Herdr (terminal multiplexer) with the Herdscope plugin
 - Zsh and Oh My Zsh
 - tmux
 - zoxide
@@ -222,6 +223,14 @@ The default hotkeys are `Super+Shift+Space` (hints), `Super+Shift+G` (grid),
 `Super+Shift+S` (scroll). `Super` is the Command key on macOS and the Super key
 on Linux.
 
+## Herdr And Herdscope
+
+[Herdr](https://herdr.dev) is installed with its upstream installer (into
+`~/.local/bin`) when missing, and the [Herdscope](https://github.com/emanuel2718/herdscope)
+plugin is installed on top of it. `herdr.toml` is linked to
+`~/.config/herdr/config.toml` and binds `prefix+f` to open Herdscope. After a fresh install,
+reload Herdr's config with `herdr server reload-config` to pick up the key binding.
+
 ## Ghostty And SSH
 
 Ghostty exports `TERM=xterm-ghostty`. The installer adds the appropriate
@@ -245,7 +254,7 @@ latest backup directory back to its original location.
 After opening a new terminal, verify the setup with:
 
 ```sh
-command -v zsh tmux zoxide nvim fastfetch node npm pnpm
+command -v zsh tmux zoxide nvim fastfetch node npm pnpm herdr
 printf '%s\n' "$SHELL"
 ```
 

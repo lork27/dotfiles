@@ -259,6 +259,30 @@ install_neru() {
   esac
 }
 
+install_herdr() {
+  local herdr_bin
+
+  if ! command -v herdr >/dev/null 2>&1; then
+    info "Installing Herdr"
+    if ! curl -fsSL https://herdr.dev/install.sh | sh; then
+      die "could not install Herdr"
+    fi
+  fi
+
+  herdr_bin="$(command -v herdr || true)"
+  [[ -n "$herdr_bin" ]] || die "Herdr was installed but could not be found"
+
+  if [[ -d "$HOME/.config/herdr/plugins/config/emanuel2718.herdscope" ]]; then
+    info "Herdscope plugin already installed; leaving it unchanged"
+    return 0
+  fi
+
+  info "Installing the Herdscope plugin"
+  if ! "$herdr_bin" plugin install --yes emanuel2718/herdscope; then
+    die "could not install the Herdscope plugin"
+  fi
+}
+
 install_ghostty_terminfo() {
   local infocmp_command=infocmp
   local tic_command=tic
@@ -505,6 +529,7 @@ main() {
   install_packages
   install_neru
   install_ghostty_terminfo
+  install_herdr
   install_oh_my_zsh
   install_nvm
   install_node_and_pnpm
