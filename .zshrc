@@ -177,6 +177,23 @@ export PATH=/home/lork/.opencode/bin:$PATH
 
 export PATH="$HOME/bin:$PATH"
 
+# pyenv (only where installed). `pyenv rehash` locks $PYENV_ROOT/shims/.pyenv-shim;
+# a rehash killed mid-run (e.g. a terminal closed during startup) leaves that
+# lock behind, and every later rehash waits 60s on it before failing. So:
+# - init with --no-rehash: shell startup never takes the lock (pyenv still
+#   rehashes after `pyenv install` and pip installs; run `pyenv rehash` by hand
+#   otherwise);
+# - drop the lock if it is older than 60s, which is past pyenv's own wait limit
+#   and so can only be stale; this keeps manual rehashes from hanging.
+if [[ -x "${PYENV_ROOT:-$HOME/.pyenv}/bin/pyenv" ]] || command -v pyenv >/dev/null 2>&1; then
+  export PYENV_ROOT="${PYENV_ROOT:-$HOME/.pyenv}"
+  [[ -d "$PYENV_ROOT/bin" ]] && export PATH="$PYENV_ROOT/bin:$PATH"
+  _pyenv_stale_lock=("$PYENV_ROOT"/shims/.pyenv-shim(N.ms+60))
+  (( ${#_pyenv_stale_lock} )) && rm -f -- "${_pyenv_stale_lock[@]}"
+  unset _pyenv_stale_lock
+  eval "$(pyenv init - --no-rehash zsh)"
+fi
+
 # Claude Code: pick the ANSI theme matching macOS appearance at launch, so its UI
 # renders through Ghostty's yorha / yorha-dark palette (settings.json pins
 # light-ansi; "auto" would switch to Claude's own truecolor themes instead).
