@@ -232,8 +232,12 @@ install_neru() {
 
   case "$PACKAGE_MANAGER" in
     brew)
-      info "Installing Neru from the Homebrew tap"
-      brew install --cask y3owk1n/tap/neru
+      if brew list --cask y3owk1n/tap/neru >/dev/null 2>&1 || [[ -d /Applications/Neru.app ]]; then
+        info "Neru is already installed"
+      else
+        info "Installing Neru from the Homebrew tap"
+        brew install --cask y3owk1n/tap/neru
+      fi
       ;;
     apt)
       info "Installing Neru runtime dependencies"
