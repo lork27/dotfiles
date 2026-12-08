@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Interactive cross-app theme switcher for macOS and Linux.
+
+Filters themes to match the current OS appearance (light or dark), previews
+changes in real time across Ghostty (and Herdr/Claude Code via terminal
+palette), Zed, and VS Code, and keeps light/dark selections independent.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import termios
+import tty
+from pathlib import Path
+from typing import Any
+
+
+STATE_PATH = Path.home() / ".config" / "change-theme" / "state.json"
+GHOSTTY_DIR = Path.home() / ".config" / "ghostty"
+GHOSTTY_THEME_CONF = GHOSTTY_DIR / "theme.conf"
+ZED_SETTINGS = Path.home() / ".config" / "zed" / "settings.json"
+
+
+def find_catalog_path() -> Path:
+    script_dir = Path(__file__).resolve().parent
+    candidates = [
+        script_dir.parent / "themes" / "catalog.json",
+        Path.home() / ".config" / "change-theme" / "catalog.json",
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    raise FileNotFoundError(
+        "Could not find themes/catalog.json next to change-theme or in ~/.config/change-theme/"
+    )
+
+
+def load_catalog() -> dict[str, Any]:
+    return json.loads(find_catalog_path().read_text(encoding="utf-8"))
+
+
+def detect_os_appearance() -> str:
+    """Return 'dark' or 'light' based on the host OS appearance setting."""
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if res.returncode == 0 and res.stdout.strip().lower() == "dark":
+                return "dark"
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "light"
+
+    # Linux: GNOME / freedesktop color-scheme, then GTK theme, then KDE.
+    try:
+        res = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if res.returncode == 0:
+            out = res.stdout.strip().lower()
+            if "dark" in out:
+                return "dark"
+            if "light" in out:
+                return "light"
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    try:
+        res = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "gtk-theme"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if res.returncode == 0 and "dark" in res.stdout.strip().lower():
+            return "dark"
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    gtk_env = os.environ.get("GTK_THEME", "").lower()
+    if "dark" in gtk_env:
+        return "dark"
+
+    for kde_tool in ("kreadconfig6", "kreadconfig5"):
+        try:
+            res = subprocess.run(
+                [kde_tool, "--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return "dark" if "dark" in res.stdout.strip().lower() else "light"
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    return "light"
+
+
+def load_state(catalog: dict[str, Any]) -> dict[str, str]:
+    defaults = dict(catalog["defaults"])
+    valid_ids = {t["id"]: t["appearance"] for t in catalog["themes"]}
+    state = dict(defaults)
+    if STATE_PATH.is_file():
+        try:
+            saved = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            for mode in ("light", "dark"):
+                tid = saved.get(mode)
+                if tid in valid_ids and valid_ids[tid] == mode:
+                    state[mode] = tid
+        except (OSError, ValueError):
+            pass
+    return state
+
+
+def save_state(state: dict[str, str]) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(STATE_PATH, json.dumps(state, indent=2) + "\n")
+
+
+def atomic_write(path: Path, content: str) -> None:
+    """Write content atomically, preserving symlinks and file permissions."""
+    target = Path(os.path.realpath(path)) if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content)
+        os.chmod(tmp_name, existing_mode)
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def vscode_settings_path() -> Path | None:
+    if sys.platform == "darwin":
+        p = Path.home() / "Library" / "Application Support" / "Code" / "User" / "settings.json"
+    else:
+        p = Path.home() / ".config" / "Code" / "User" / "settings.json"
+    return p if p.parent.is_dir() else None
+
+
+def strip_jsonc(text: str) -> str:
+    """Strip // and /* */ comments and trailing commas from JSONC safely."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_string = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    no_comments = "".join(out)
+    # Remove trailing commas before } or ] outside strings
+    return re.sub(r",(\s*[}\]])", r"\1", no_comments)
+
+
+def update_ghostty(light: dict[str, Any], dark: dict[str, Any]) -> None:
+    if not GHOSTTY_DIR.is_dir():
+        return
+    content = (
+        "# Managed by change-theme. Override theme slots independently for OS light/dark.\n"
+        f"theme = light:{light['ghostty']},dark:{dark['ghostty']}\n"
+    )
+    atomic_write(GHOSTTY_THEME_CONF, content)
+    reload_ghostty()
+
+
+def reload_ghostty() -> None:
+    if sys.platform == "darwin":
+        try:
+            running = subprocess.run(
+                ["pgrep", "-ixq", "ghostty"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+            )
+            if running.returncode != 0:
+                return
+            subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    'tell application "Ghostty" to if (count of terminals) > 0 then '
+                    'perform action "reload_config" on terminal 1',
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    else:
+        try:
+            subprocess.run(
+                ["pkill", "-USR2", "ghostty"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def update_zed(light: dict[str, Any], dark: dict[str, Any]) -> None:
+    if not ZED_SETTINGS.exists():
+        return
+    raw = ZED_SETTINGS.read_text(encoding="utf-8")
+
+    # Preserve comments and formatting by editing inside the `"theme": { ... }` block.
+    theme_block_re = re.compile(r'("theme"\s*:\s*\{)([^{}]*)(\})', re.DOTALL)
+    m = theme_block_re.search(raw)
+    if m:
+        body = m.group(2)
+        body_new = re.sub(
+            r'("mode"\s*:\s*)"[^"]*"',
+            r'\1"system"',
+            body,
+            count=1,
+        )
+        body_new = re.sub(
+            r'("light"\s*:\s*)"[^"]*"',
+            lambda match: f'{match.group(1)}{json.dumps(light["zed"], ensure_ascii=False)}',
+            body_new,
+            count=1,
+        )
+        body_new = re.sub(
+            r'("dark"\s*:\s*)"[^"]*"',
+            lambda match: f'{match.group(1)}{json.dumps(dark["zed"], ensure_ascii=False)}',
+            body_new,
+            count=1,
+        )
+        if '"light"' in body_new and '"dark"' in body_new:
+            updated = raw[: m.start(2)] + body_new + raw[m.end(2) :]
+            if updated != raw:
+                atomic_write(ZED_SETTINGS, updated)
+            return
+
+    # Fallback: parse JSONC and set theme object.
+    try:
+        data = json.loads(strip_jsonc(raw))
+    except ValueError:
+        return
+    data["theme"] = {
+        "mode": "system",
+        "light": light["zed"],
+        "dark": dark["zed"],
+    }
+    atomic_write(ZED_SETTINGS, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def update_vscode(light: dict[str, Any], dark: dict[str, Any], os_mode: str) -> None:
+    settings_path = vscode_settings_path()
+    if settings_path is None:
+        return
+    if settings_path.is_file():
+        raw = settings_path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(strip_jsonc(raw)) if raw.strip() else {}
+        except ValueError:
+            return
+    else:
+        data = {}
+
+    if not isinstance(data, dict):
+        return
+
+    active = light if os_mode == "light" else dark
+    data["window.autoDetectColorScheme"] = True
+    data["workbench.preferredLightColorTheme"] = light["vscode"]
+    data["workbench.preferredDarkColorTheme"] = dark["vscode"]
+    data["workbench.colorTheme"] = active["vscode"]
+    atomic_write(settings_path, json.dumps(data, indent=4, ensure_ascii=False) + "\n")
+
+
+def snapshot_configs() -> dict[str, str | None]:
+    snap: dict[str, str | None] = {}
+    for key, path in (
+        ("ghostty", GHOSTTY_THEME_CONF),
+        ("zed", ZED_SETTINGS),
+        ("vscode", vscode_settings_path()),
+    ):
+        if path is not None and path.exists():
+            try:
+                snap[key] = path.read_text(encoding="utf-8")
+            except OSError:
+                snap[key] = None
+        else:
+            snap[key] = None
+    return snap
+
+
+def restore_snapshot(snap: dict[str, str | None]) -> None:
+    if GHOSTTY_DIR.is_dir():
+        if snap["ghostty"] is None:
+            try:
+                GHOSTTY_THEME_CONF.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            atomic_write(GHOSTTY_THEME_CONF, snap["ghostty"])
+        reload_ghostty()
+
+    if snap["zed"] is not None and ZED_SETTINGS.exists():
+        atomic_write(ZED_SETTINGS, snap["zed"])
+
+    vs_path = vscode_settings_path()
+    if vs_path is not None and snap["vscode"] is not None:
+        atomic_write(vs_path, snap["vscode"])
+
+
+def apply_themes(
+    by_id: dict[str, dict[str, Any]],
+    state: dict[str, str],
+    os_mode: str,
+) -> None:
+    light = by_id[state["light"]]
+    dark = by_id[state["dark"]]
+    update_ghostty(light, dark)
+    update_zed(light, dark)
+    update_vscode(light, dark, os_mode)
+
+
+def hex_to_fg(hex_color: str) -> str:
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"\033[38;2;{r};{g};{b}m"
+
+
+def render_swatches(swatches: list[str]) -> str:
+    blocks = "".join(f"{hex_to_fg(c)}██" for c in swatches)
+    return f"{blocks}\033[0m"
+
+
+def read_key(fd: int) -> str:
+    ch = os.read(fd, 1)
+    if not ch:
+        return "eof"
+    if ch == b"\x03":
+        return "ctrl-c"
+    if ch in (b"\r", b"\n"):
+        return "enter"
+    if ch == b"\x1b":
+        # Check for escape sequence (arrow keys) with short timeout.
+        r, _, _ = select.select([fd], [], [], 0.03)
+        if not r:
+            return "esc"
+        seq = os.read(fd, 2)
+        if seq == b"[A":
+            return "up"
+        if seq == b"[B":
+            return "down"
+        if seq == b"[H":
+            return "home"
+        if seq == b"[F":
+            return "end"
+        return "esc"
+    try:
+        return ch.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def render_tui(
+    themes: list[dict[str, Any]],
+    index: int,
+    saved_id: str,
+    os_mode: str,
+) -> None:
+    mode_label = "Dark" if os_mode == "dark" else "Light"
+    lines: list[str] = []
+    lines.append(f"\033[1mchange-theme\033[0m  \033[2mOS appearance: {mode_label}\033[0m")
+    lines.append("")
+
+    max_name = max(len(t["name"]) for t in themes)
+    for i, t in enumerate(themes):
+        is_sel = i == index
+        is_saved = t["id"] == saved_id
+        pointer = "\033[1;36m❯\033[0m" if is_sel else " "
+        marker = "\033[32m●\033[0m" if is_saved else " "
+        swatches = render_swatches(t.get("swatches", []))
+        name = t["name"].ljust(max_name)
+        if is_sel:
+            lines.append(f"  {pointer} {marker} \033[1;7m {name} \033[0m  {swatches}")
+        else:
+            lines.append(f"  {pointer} {marker}  {name}   {swatches}")
+
+    lines.append("")
+    # Live ANSI palette sample strip (updates immediately as Ghostty reloads).
+    ansi_strip = " ".join(
+        [
+            "\033[31m■ red\033[0m",
+            "\033[32m■ green\033[0m",
+            "\033[33m■ yellow\033[0m",
+            "\033[34m■ blue\033[0m",
+            "\033[35m■ magenta\033[0m",
+            "\033[36m■ cyan\033[0m",
+        ]
+    )
+    lines.append(f"  {ansi_strip}")
+    lines.append("")
+    lines.append("  \033[2m↑/↓ or j/k: preview live   Enter: confirm   Esc/q: cancel\033[0m")
+
+    # Clear screen and move cursor home in alternate screen buffer.
+    sys.stdout.write("\033[H\033[J" + "\r\n".join(lines) + "\r\n")
+    sys.stdout.flush()
+
+
+def interactive_select(
+    catalog: dict[str, Any],
+    state: dict[str, str],
+    os_mode: str,
+) -> int:
+    by_id = {t["id"]: t for t in catalog["themes"]}
+    themes = [t for t in catalog["themes"] if t["appearance"] == os_mode]
+    if not themes:
+        print(f"No themes configured for {os_mode} mode.", file=sys.stderr)
+        return 1
+
+    saved_id = state[os_mode]
+    index = next((i for i, t in enumerate(themes) if t["id"] == saved_id), 0)
+    original_snapshot = snapshot_configs()
+    preview_state = dict(state)
+
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    confirmed = False
+
+    def handle_sigterm(_signum: int, _frame: Any) -> None:
+        raise KeyboardInterrupt
+
+    prev_sigterm = signal.signal(signal.SIGTERM, handle_sigterm)
+
+    try:
+        tty.setraw(fd)
+        # Enter alternate screen & hide cursor
+        sys.stdout.write("\033[?1049h\033[?25l")
+        sys.stdout.flush()
+
+        render_tui(themes, index, saved_id, os_mode)
+        while True:
+            key = read_key(fd)
+            new_index = index
+            if key in ("up", "k"):
+                new_index = (index - 1) % len(themes)
+            elif key in ("down", "j"):
+                new_index = (index + 1) % len(themes)
+            elif key in ("home", "g"):
+                new_index = 0
+            elif key in ("end", "G"):
+                new_index = len(themes) - 1
+            elif key == "enter":
+                confirmed = True
+                break
+            elif key in ("esc", "q", "ctrl-c", "eof"):
+                break
+            else:
+                continue
+
+            if new_index != index:
+                index = new_index
+                preview_state[os_mode] = themes[index]["id"]
+                apply_themes(by_id, preview_state, os_mode)
+                render_tui(themes, index, saved_id, os_mode)
+    except KeyboardInterrupt:
+        confirmed = False
+    finally:
+        signal.signal(signal.SIGTERM, prev_sigterm)
+        # Show cursor & leave alternate screen
+        sys.stdout.write("\033[?25h\033[?1049l")
+        sys.stdout.flush()
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+    if confirmed:
+        chosen = themes[index]
+        preview_state[os_mode] = chosen["id"]
+        apply_themes(by_id, preview_state, os_mode)
+        save_state(preview_state)
+        print(f"Theme set to {chosen['name']} ({os_mode}).")
+        return 0
+
+    restore_snapshot(original_snapshot)
+    print("Cancelled; theme unchanged.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="change-theme",
+        description="Interactively switch themes in real time for the current OS appearance.",
+    )
+    parser.add_argument(
+        "theme",
+        nargs="?",
+        help="Optional theme ID or name to apply directly (must match current OS appearance).",
+    )
+    parser.add_argument("--list", action="store_true", help="List available themes for current OS mode.")
+    parser.add_argument("--current", action="store_true", help="Print current OS mode and saved themes.")
+    args = parser.parse_args()
+
+    catalog = load_catalog()
+    by_id = {t["id"]: t for t in catalog["themes"]}
+    os_mode = detect_os_appearance()
+    state = load_state(catalog)
+    available = [t for t in catalog["themes"] if t["appearance"] == os_mode]
+
+    if args.current:
+        print(f"os={os_mode} light={state['light']} dark={state['dark']}")
+        return 0
+
+    if args.list:
+        print(f"Available {os_mode} themes:")
+        for t in available:
+            mark = "*" if t["id"] == state[os_mode] else " "
+            print(f"  {mark} {t['id']:<18} {t['name']}")
+        return 0
+
+    if args.theme:
+        query = args.theme.strip().lower()
+        match = next(
+            (t for t in catalog["themes"] if t["id"].lower() == query or t["name"].lower() == query),
+            None,
+        )
+        if match is None:
+            print(f"Unknown theme: {args.theme}", file=sys.stderr)
+            return 2
+        if match["appearance"] != os_mode:
+            print(
+                f"'{match['name']}' is a {match['appearance']} theme, "
+                f"but your OS is currently in {os_mode} mode.",
+                file=sys.stderr,
+            )
+            return 2
+        state[os_mode] = match["id"]
+        apply_themes(by_id, state, os_mode)
+        save_state(state)
+        print(f"Theme set to {match['name']} ({os_mode}).")
+        return 0
+
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("change-theme requires an interactive terminal (or pass a theme name).", file=sys.stderr)
+        return 2
+
+    return interactive_select(catalog, state, os_mode)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

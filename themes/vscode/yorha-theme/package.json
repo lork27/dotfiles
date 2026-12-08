@@ -23,6 +23,12 @@
 				"id": "Yorha Dark",
 				"uiTheme": "vs-dark",
 				"path": "./themes/yorha-dark-color-theme.json"
+			},
+			{
+				"label": "Yorha OLED",
+				"id": "Yorha OLED",
+				"uiTheme": "vs-dark",
+				"path": "./themes/yorha-oled-color-theme.json"
 			}
 		]
 	},

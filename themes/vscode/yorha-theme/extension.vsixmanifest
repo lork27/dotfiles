@@ -21,5 +21,6 @@
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-light-color-theme.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-dark-color-theme.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-oled-color-theme.json" Addressable="true"/>
   </Assets>
 </PackageManifest>

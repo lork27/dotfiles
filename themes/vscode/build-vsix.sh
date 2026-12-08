@@ -38,7 +38,7 @@ out_abs="$PWD/$out"
   cd "$stage"
   zip -X -q "$out_abs" \
     '[Content_Types].xml' '_rels/.rels' 'extension.vsixmanifest' \
-    'extension/package.json' 'extension/themes/yorha-light-color-theme.json' 'extension/themes/yorha-dark-color-theme.json'
+    'extension/package.json' 'extension/themes/yorha-light-color-theme.json' 'extension/themes/yorha-dark-color-theme.json' 'extension/themes/yorha-oled-color-theme.json'
 )
 
 echo "built $out"

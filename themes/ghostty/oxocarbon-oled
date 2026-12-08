@@ -1,0 +1,25 @@
+# Oxocarbon OLED — IBM Carbon / Nyoom Oxocarbon palette on pure #000000 black
+background = 000000
+foreground = f2f4f8
+palette-generate = true
+palette-harmonious = false
+cursor-color = f2f4f8
+cursor-text = 000000
+selection-background = 393939
+selection-foreground = f2f4f8
+palette = 0=#161616
+palette = 1=#ee5396
+palette = 2=#42be65
+palette = 3=#ffe97b
+palette = 4=#78a9ff
+palette = 5=#be95ff
+palette = 6=#3ddbd9
+palette = 7=#dde1e6
+palette = 8=#525252
+palette = 9=#ff7eb6
+palette = 10=#6fdc8c
+palette = 11=#f1c21b
+palette = 12=#33b1ff
+palette = 13=#d4bbff
+palette = 14=#08bdba
+palette = 15=#ffffff

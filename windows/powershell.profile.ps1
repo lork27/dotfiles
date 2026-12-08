@@ -53,3 +53,12 @@ function claude {
         & $external.Source $args
     }
 }
+
+function change-theme {
+    $script = Join-Path $HOME '.config\change-theme\change-theme.ps1'
+    if (-not (Test-Path -LiteralPath $script)) {
+        Write-Host 'change-theme: not installed (run windows\apply.ps1)'
+        return
+    }
+    & $script @args
+}

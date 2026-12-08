@@ -34,11 +34,16 @@
     "show": false,
   },
   "features": {},
+  "auto_install_extensions": {
+    "catppuccin": true,
+    "tokyo-night": true,
+    "kanagawa-themes": true
+  },
   "base_keymap": "VSCode",
   "theme": {
     "mode": "system",
     "light": "Yorha",
-    "dark": "Yorha Dark"
+    "dark": "Yorha OLED"
   },
   "vim_mode": true,
   "ui_font_size": 18,

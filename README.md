@@ -86,9 +86,9 @@ All systems receive these links:
 
 Native Linux and macOS also link `zed.settings.json` to
 `~/.config/zed/settings.json`, `ghostty.config` to `~/.config/ghostty/config`,
-`neru.toml` to `~/.config/neru/config.toml`, and
-`herdr.toml` to `~/.config/herdr/config.toml`, plus the YoRHa theme files under
-`themes/` (see below).
+`neru.toml` to `~/.config/neru/config.toml`, `herdr.toml` to
+`~/.config/herdr/config.toml`, `bin/change-theme` to `~/.local/bin/change-theme`,
+and the theme files under `themes/` (see below).
 
 Herdr's saved SSH machine list lives in per-client state
 (`~/.local/state/herdr/client/endpoints.json`) and herdr refuses to write it
@@ -112,21 +112,29 @@ the required runtime libraries.
 apps, so light/dark mode follows the OS appearance everywhere:
 
 - `themes/zed/yorha.json` links to `~/.config/zed/themes/yorha.json` and provides
-  Zed's `Yorha` (light) and `Yorha Dark` themes; `zed.settings.json` selects them
-  with `"theme": {"mode": "system", ...}`.
-- `themes/ghostty/yorha` and `themes/ghostty/yorha-dark` link into
-  `~/.config/ghostty/themes/`; the Ghostty config selects them with
-  `theme = light:yorha,dark:yorha-dark`.
+  Zed's `Yorha` (light), `Yorha Dark`, and `Yorha OLED` (`#000000`) themes;
+  `themes/zed/everforest.json` links to `~/.config/zed/themes/everforest.json` for
+  `Everforest Light`/`Everforest Dark`, and `themes/zed/oled.json` links to
+  `~/.config/zed/themes/oled.json` for `Modus Vivendi` and `Oxocarbon OLED`.
+  `zed.settings.json` selects themes with `"theme": {"mode": "system", ...}` and
+  auto-installs the `catppuccin`, `tokyo-night`, and `kanagawa-themes` Zed extensions.
+- `themes/ghostty/yorha`, `themes/ghostty/yorha-dark`, `themes/ghostty/yorha-oled`,
+  and `themes/ghostty/oxocarbon-oled` link into `~/.config/ghostty/themes/`; the
+  Ghostty config defaults to `theme = light:yorha,dark:yorha-dark` and loads an
+  optional runtime override from `~/.config/ghostty/theme.conf` written by
+  `change-theme`.
 - `themes/vscode/yorha-*.vsix` is installed as the `yorha.yorha-theme` VS Code
-  extension (only when the `code` CLI is available); VS Code settings select it
+  extension (only when the `code` CLI is available), alongside the official VS Code
+  theme extensions listed in `themes/catalog.json`; VS Code settings select them
   with `window.autoDetectColorScheme` plus
   `workbench.preferredLightColorTheme`/`workbench.preferredDarkColorTheme`.
 - `themes/vscode/yorha-theme/` is the extension source; run
   `themes/vscode/build-vsix.sh` after editing it, then commit the rebuilt vsix.
-- `themes/windows-terminal/yorha.schemes.json` holds the `Yorha` (light) and
-  `Yorha Dark` color schemes. `windows\apply.ps1` merges them into Windows Terminal's
-  own `settings.json` and sets `profiles.defaults.colorScheme` to the scheme for this
-  machine. In each scheme the slot on the background side (`black` in Yorha Dark,
+- `themes/windows-terminal/yorha.schemes.json` and
+  `themes/windows-terminal/catalog.schemes.json` hold the YoRHa and curated catalog
+  color schemes. `windows\apply.ps1` merges them into Windows Terminal's own
+  `settings.json` and sets `profiles.defaults.colorScheme` to the scheme for this
+  machine. In each YoRHa scheme the slot on the background side (`black` in Yorha Dark,
   `white` in Yorha) equals the background, as in Windows Terminal's built-in schemes;
   ink, paper, hues and selection colors match `themes/ghostty/*`. Two Windows Terminal
   details: a Microsoft Store install keeps its settings under
@@ -135,6 +143,22 @@ apps, so light/dark mode follows the OS appearance everywhere:
   there), and the palette is resolved when the process starts, so quit it completely
   and relaunch after any change. Herdr's `theme = "terminal"` follows this palette when
   it runs inside Windows Terminal.
+
+### Interactive Theme Switcher (`change-theme`)
+
+Run `change-theme` on macOS, Linux, or Windows PowerShell to interactively switch
+themes in real time across Ghostty (or Windows Terminal), Herdr, Zed, and VS Code:
+
+- Reads the shared catalog in `themes/catalog.json` (YoRHa, Catppuccin, Gruvbox,
+  Tokyo Night, Rosé Pine, One, Solarized, Everforest, Kanagawa, plus pure-black
+  `#000000` OLED dark options: YoRHa OLED, Modus Vivendi, and Oxocarbon OLED).
+- Filters the list to the host OS appearance (dark themes when the OS is dark,
+  light themes when the OS is light) and stores light and dark selections
+  independently in `~/.config/change-theme/state.json`.
+- Moving with `↑`/`↓` (or `j`/`k`) previews the highlighted theme live across all
+  installed apps; `Enter` confirms and `Esc`/`q` cancels and restores the previous
+  configuration. Also supports `change-theme --list`, `change-theme --current`,
+  and `change-theme <id-or-name>` (`-List`/`-Current` on PowerShell).
 
 ## Windows Host
 
@@ -149,15 +173,21 @@ The script is idempotent, stops on the first error, backs a replaced file up to
 `<name>.bak` once (the pre-dotfiles original is never overwritten), and applies:
 
 - `windows\zed.settings.json` to `%APPDATA%\Zed\settings.json`, plus
-  `themes\zed\yorha.json` to `%APPDATA%\Zed\themes\yorha.json`. Zed rewrites its own
-  settings file, so it is replaced wholesale - edit `windows\zed.settings.json` instead
-  of adding settings in `%APPDATA%`.
+  `themes\zed\yorha.json`, `themes\zed\everforest.json`, and `themes\zed\oled.json`
+  to `%APPDATA%\Zed\themes\`. Zed rewrites its own settings file, so it is replaced
+  wholesale - edit `windows\zed.settings.json` instead of adding settings in `%APPDATA%`.
 - `herdr.toml` (the same file as on macOS/Linux) to
   `%APPDATA%\herdr\config.toml`
-- `themes\windows-terminal\yorha.schemes.json` merged into Windows Terminal's
+- `themes\windows-terminal\yorha.schemes.json` and
+  `themes\windows-terminal\catalog.schemes.json` merged into Windows Terminal's
   `settings.json` (Store installs: `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\`).
   The merge rewrites that file, so comments in it are lost; a file it cannot parse
   (for example one with `//` comments) is skipped with a message rather than rewritten.
+- `windows\change-theme.ps1`, `themes\catalog.json`, and the Windows Terminal scheme
+  files to `%USERPROFILE%\.config\change-theme\` (invoked via the `change-theme`
+  function in the PowerShell profile)
+- VS Code theme extensions (`themes\vscode\yorha-*.vsix` and the extensions in
+  `themes\catalog.json`) when the `code` CLI is available
 - `windows\powershell.profile.ps1` to
   `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` (the Windows PowerShell
   5.1 path, resolved from the user's Documents folder; PowerShell 7 uses

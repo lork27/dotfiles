@@ -105,7 +105,7 @@ function Merge-ByName {
 }
 
 function Install-WindowsTerminal {
-    param([string] $Source)
+    param([string[]] $Sources)
 
     # A Microsoft Store install keeps its settings inside the installed package's
     # LocalState folder; the unpackaged build uses
@@ -124,13 +124,29 @@ function Install-WindowsTerminal {
         Write-Host "skip (Windows Terminal settings.json not found; not installed?)"
         return
     }
-    if (-not (Test-Path -LiteralPath $Source)) {
-        Write-Host "skip (missing source): $Source"
+
+    $incomingSchemes = @()
+    foreach ($src in $Sources) {
+        if (-not (Test-Path -LiteralPath $src)) {
+            Write-Host "skip (missing source): $src"
+            continue
+        }
+        try {
+            $defs = ConvertFrom-JSON (Read-Text $src)
+            if ($defs -and $defs.schemes) {
+                $incomingSchemes += @($defs.schemes)
+            }
+        }
+        catch {
+            Write-Host "skip (could not parse JSON in ${src}: $($_.Exception.Message))"
+            return
+        }
+    }
+    if ($incomingSchemes.Count -eq 0) {
         return
     }
 
     try {
-        $defs = ConvertFrom-JSON (Read-Text $Source)
         if (Test-Path -LiteralPath $Target) {
             $settings = ConvertFrom-JSON (Read-Text $Target)
         }
@@ -145,7 +161,7 @@ function Install-WindowsTerminal {
     if (-not $settings.PSObject.Properties['schemes']) {
         Add-Member -InputObject $settings -MemberType NoteProperty -Name schemes -Value @()
     }
-    $settings.schemes = Merge-ByName $settings.schemes $defs.schemes
+    $settings.schemes = Merge-ByName $settings.schemes $incomingSchemes
     if (-not $settings.PSObject.Properties['profiles']) {
         Add-Member -InputObject $settings -MemberType NoteProperty -Name profiles -Value ([pscustomobject]@{})
     }
@@ -190,18 +206,73 @@ function Install-WindowsTerminal {
     Write-Host "wrote: $Target ($YorhaScheme)"
 }
 
-# Zed: settings plus the Yorha / Yorha Dark palettes. Zed rewrites settings.json
-# itself, so this file replaces it wholesale - edit windows/zed.settings.json instead
-# of adding settings in %APPDATA%.
+function Install-VsCodeThemes {
+    $codeCmd = Get-Command code -ErrorAction SilentlyContinue
+    if (-not $codeCmd) {
+        Write-Host 'skip (VS Code CLI not found)'
+        return
+    }
+    $vsixFiles = Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'themes\vscode') -Filter 'yorha-*.vsix' -ErrorAction SilentlyContinue
+    foreach ($vsix in @($vsixFiles)) {
+        if ($DryRun) {
+            Write-Host "would install VS Code extension: $($vsix.Name)"
+        }
+        else {
+            & $codeCmd.Source --install-extension $vsix.FullName | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "warn: could not install VS Code extension: $($vsix.Name)"
+            }
+        }
+    }
+    $catalogPath = Join-Path $RepoRoot 'themes\catalog.json'
+    if (Test-Path -LiteralPath $catalogPath) {
+        try {
+            $catalog = ConvertFrom-JSON (Read-Text $catalogPath)
+            foreach ($ext in @($catalog.vscodeExtensions)) {
+                if ($DryRun) {
+                    Write-Host "would install VS Code extension: $ext"
+                }
+                else {
+                    & $codeCmd.Source --install-extension $ext | Out-Null
+                    if ($LASTEXITCODE -ne 0) {
+                        Write-Host "warn: could not install VS Code extension: $ext"
+                    }
+                }
+            }
+        }
+        catch {
+            Write-Host "warn: could not read catalog.json for VS Code extensions: $($_.Exception.Message)"
+        }
+    }
+}
+
+# Zed: settings plus the local Yorha and Everforest palettes. Zed rewrites
+# settings.json itself, so this file replaces it wholesale - edit
+# windows/zed.settings.json instead of adding settings in %APPDATA%.
 Install-File (Join-Path $RepoRoot 'windows\zed.settings.json') "$env:APPDATA\Zed\settings.json" $null "$env:APPDATA\Zed"
 Install-File (Join-Path $RepoRoot 'themes\zed\yorha.json') "$env:APPDATA\Zed\themes\yorha.json" $null "$env:APPDATA\Zed"
+Install-File (Join-Path $RepoRoot 'themes\zed\everforest.json') "$env:APPDATA\Zed\themes\everforest.json" $null "$env:APPDATA\Zed"
+Install-File (Join-Path $RepoRoot 'themes\zed\oled.json') "$env:APPDATA\Zed\themes\oled.json" $null "$env:APPDATA\Zed"
 
 # Herdr: same tracked config as macOS/Linux; theme = "terminal" then follows
 # the Windows Terminal palette installed below.
 Install-File (Join-Path $RepoRoot 'herdr.toml') "$env:APPDATA\herdr\config.toml" $null "$env:APPDATA\herdr"
 
-# Windows Terminal: merge the YoRHa schemes and select the palette for this machine.
-Install-WindowsTerminal (Join-Path $RepoRoot 'themes\windows-terminal\yorha.schemes.json')
+# Windows Terminal: merge YoRHa and catalog schemes and select the palette for this machine.
+Install-WindowsTerminal @(
+    (Join-Path $RepoRoot 'themes\windows-terminal\yorha.schemes.json'),
+    (Join-Path $RepoRoot 'themes\windows-terminal\catalog.schemes.json')
+)
+
+# Interactive cross-app theme selector (invoked via `change-theme` in PowerShell).
+$ThemeToolDir = Join-Path $HOME '.config\change-theme'
+Install-File (Join-Path $RepoRoot 'windows\change-theme.ps1') (Join-Path $ThemeToolDir 'change-theme.ps1')
+Install-File (Join-Path $RepoRoot 'themes\catalog.json') (Join-Path $ThemeToolDir 'catalog.json')
+Install-File (Join-Path $RepoRoot 'themes\windows-terminal\yorha.schemes.json') (Join-Path $ThemeToolDir 'yorha.schemes.json')
+Install-File (Join-Path $RepoRoot 'themes\windows-terminal\catalog.schemes.json') (Join-Path $ThemeToolDir 'catalog.schemes.json')
+
+# VS Code: YoRHa local VSIX plus official extensions from themes/catalog.json.
+Install-VsCodeThemes
 
 # PowerShell profile (Windows PowerShell 5.1 path); it detects the mode itself.
 $Documents = [Environment]::GetFolderPath('MyDocuments')

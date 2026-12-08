@@ -450,16 +450,31 @@ install_yorha_themes() {
   fi
 
   link_file themes/zed/yorha.json .config/zed/themes/yorha.json
+  link_file themes/zed/everforest.json .config/zed/themes/everforest.json
+  link_file themes/zed/oled.json .config/zed/themes/oled.json
   link_file themes/ghostty/yorha .config/ghostty/themes/yorha
   link_file themes/ghostty/yorha-dark .config/ghostty/themes/yorha-dark
+  link_file themes/ghostty/yorha-oled .config/ghostty/themes/yorha-oled
+  link_file themes/ghostty/oxocarbon-oled .config/ghostty/themes/oxocarbon-oled
+  link_file bin/change-theme .local/bin/change-theme
 
   if command -v code >/dev/null 2>&1; then
     info "Installing the YoRHa VS Code theme extension"
     if ! code --install-extension "$SCRIPT_DIR"/themes/vscode/yorha-*.vsix; then
       warn "Could not install the YoRHa VS Code theme extension"
     fi
+    if command -v python3 >/dev/null 2>&1 && [[ -f "$SCRIPT_DIR/themes/catalog.json" ]]; then
+      local ext
+      while IFS= read -r ext; do
+        [[ -n "$ext" ]] || continue
+        info "Installing VS Code theme extension: $ext"
+        if ! code --install-extension "$ext"; then
+          warn "Could not install VS Code extension: $ext"
+        fi
+      done < <(python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1])).get("vscodeExtensions", [])))' "$SCRIPT_DIR/themes/catalog.json")
+    fi
   else
-    warn "VS Code CLI not found; skipping the YoRHa VS Code theme extension"
+    warn "VS Code CLI not found; skipping VS Code theme extensions"
   fi
 }
 

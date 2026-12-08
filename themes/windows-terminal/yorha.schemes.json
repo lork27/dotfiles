@@ -47,6 +47,30 @@
       "brightPurple": "#7a545d",
       "brightCyan": "#456259",
       "brightWhite": "#e8e4cf"
+    },
+    {
+      "name": "Yorha OLED",
+      "background": "#000000",
+      "foreground": "#d1cdb7",
+      "cursorColor": "#d1cdb7",
+      "selectionBackground": "#3a362e",
+      "selectionForeground": "#e8e4cf",
+      "black": "#000000",
+      "red": "#c98a6b",
+      "green": "#a3ad84",
+      "yellow": "#c9b779",
+      "blue": "#8fa3b5",
+      "purple": "#b496a0",
+      "cyan": "#8fada6",
+      "white": "#bab5a1",
+      "brightBlack": "#6b6558",
+      "brightRed": "#d3a387",
+      "brightGreen": "#b7bd9a",
+      "brightYellow": "#d3c592",
+      "brightBlue": "#a8b6be",
+      "brightPurple": "#c4acaf",
+      "brightCyan": "#a8bdb3",
+      "brightWhite": "#e8e4cf"
     }
   ]
 }
