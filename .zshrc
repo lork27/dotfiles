@@ -162,6 +162,37 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
+# Auto-switch node version from .nvmrc (only where nvm is installed).
+if (( $+functions[nvm_find_nvmrc] )); then
+  autoload -U add-zsh-hook
+
+  load-nvmrc() {
+    local nvmrc_path
+    nvmrc_path="$(nvm_find_nvmrc)"
+
+    if [ -n "$nvmrc_path" ]; then
+      local nvmrc_node_version
+      nvmrc_node_version=$(nvm version "$(cat "${nvmrc_path}")")
+
+      if [ "$nvmrc_node_version" = "N/A" ]; then
+        nvm install
+      elif [ "$nvmrc_node_version" != "$(nvm version)" ]; then
+        nvm use
+      fi
+    elif [ -n "$(PWD=$OLDPWD nvm_find_nvmrc)" ]; then
+      local default_version
+      default_version=$(nvm version default)
+      if [ "$default_version" != "N/A" ] && [ "$(nvm version)" != "$default_version" ]; then
+        echo "Reverting to nvm default version"
+        nvm use default
+      fi
+    fi
+  }
+
+  add-zsh-hook chpwd load-nvmrc
+  load-nvmrc
+fi
+
 export GOPATH="${GOPATH:-$HOME/go}"
 export PATH="$GOPATH/bin:$HOME/.local/bin:$PATH"
 if [[ -n "${GOROOT:-}" && -d "$GOROOT/bin" ]]; then
