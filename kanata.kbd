@@ -1,8 +1,15 @@
+;; One config for every keyboard. Per-keyboard differences use
+;; (switch ((device-history $id 1)) ...), which checks the keyboard the key
+;; was pressed on. kanata only grabs keyboards at startup, so the
+;; com.kanata.watch daemon (launchd/) restarts it when one is plugged in or out.
 
 (defcfg
   macos-dev-names-include (
     "Apple Internal Keyboard / Trackpad"
+    "NK65"
+    "Keychron K2"
   )
+  macos-continue-if-no-devs-found yes
   process-unmapped-keys (all-except
     f13 f14 f15 f16 f17 f18 f19 f20
     brdn brup bldn blup
@@ -10,45 +17,84 @@
   )
 )
 
+(defvar
+  nk65 1
+  k2   2
+)
+
+(definputdevices
+  $nk65 ((name "NK65"))
+  $k2   ((name "Keychron K2"))
+)
+
 (defsrc
+  esc
   f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
   fn
   caps
-  spc
+  lmet lalt spc ralt rmet
   h f j k l
   u i
 )
 
 (defalias
   escctrl (tap-hold-press 200 200 esc lctl)
-  navhold (tap-hold 200 200 spc (layer-toggle nav))
   fnhold (multi fn (layer-while-held fnrow))
+
+  ;; Built-in keyboard and NK65
+  navhold (tap-hold 200 200 spc (layer-toggle nav))
   fshft (tap-hold-release 1 200 f lsft)
   jshft (tap-hold-release 1 200 j rsft)
+
+  ;; K2
+  navhold-k2 (tap-hold-release 200 200 spc (layer-toggle nav))
+  fshft-k2 (tap-hold-tap-keys 200 200 f lsft (
+    a b c d e f g h i j k l m n o p q r s t u v w x y z
+    1 2 3 4 5 6 7 8 9 0 ` - =
+    ' ; , . / spc tab enter Backspace del up down left right))
+  jshft-k2 (tap-hold-tap-keys 200 200 j rsft (
+    a b c d e f g h i j k l m n o p q r s t u v w x y z
+    1 2 3 4 5 6 7 8 9 0 ` - =
+    ' ; , . / spc tab enter Backspace del up down left right))
+
+  ;; Per-keyboard dispatch
+  esc* (switch ((device-history $k2 1)) @escctrl break () esc break)
+  spc* (switch ((device-history $k2 1)) @navhold-k2 break () @navhold break)
+  f*   (switch ((device-history $k2 1)) @fshft-k2 break () @fshft break)
+  j*   (switch ((device-history $k2 1)) @jshft-k2 break () @jshft break)
+  ;; NK65 has a Windows modifier row (Ctrl Win Alt): swap to Ctrl Opt Cmd.
+  lmet* (switch ((device-history $nk65 1)) lalt break () lmet break)
+  lalt* (switch ((device-history $nk65 1)) lmet break () lalt break)
+  ralt* (switch ((device-history $nk65 1)) rmet break () ralt break)
+  rmet* (switch ((device-history $nk65 1)) ralt break () rmet break)
 )
 
 (deflayer base
+  @esc*
   f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
   @fnhold
   @escctrl
-  @navhold
-  h @fshft @jshft k l
+  @lmet* @lalt* @spc* @ralt* @rmet*
+  h @f* @j* k l
   u i
 )
 
 (deflayer nav
-  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _
+  _ _ _ _ _ _ _ _ _ _ _ _
   _
   _
+  _ _ _ _ _
   left _ down up right
   pgdn pgup
 )
 
 (deflayer fnrow
+  _
   brdn brup mctl sls dtn dnd prev pp next mute vold volu
   _
   _
-  _
+  _ _ _ _ _
   _ _ _ _ _
   _ _
 )

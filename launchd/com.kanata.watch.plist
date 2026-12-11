@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  kanata only grabs keyboards when it starts. This polls the connected
+  external keyboards every 2s and restarts com.kanata.remap when the set
+  changes. Keep the names in sync with macos-dev-names-include in kanata.kbd.
+  The script is inline so launchd never reads a file under ~/Documents.
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.kanata.watch</string>
+
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/sh</string>
+      <string>-c</string>
+      <string>
+prev=unset
+while :; do
+  cur=$(/usr/bin/hidutil list 2>/dev/null | /usr/bin/grep -o -E 'NK65|Keychron K2' | /usr/bin/sort -u | /usr/bin/tr '\n' ' ')
+  if [ "$cur" != "$prev" ]; then
+    echo "$(/bin/date '+%F %T') keyboards: [${cur}] - restarting kanata"
+    /bin/launchctl kickstart -k system/com.kanata.remap
+    prev=$cur
+  fi
+  /bin/sleep 2
+done
+      </string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/var/log/kanata-watch.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/var/log/kanata-watch.log</string>
+  </dict>
+</plist>

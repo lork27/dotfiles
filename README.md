@@ -96,8 +96,7 @@ Herdr's saved SSH machine list lives in per-client state
 through a symlink, so it is not linked from these dotfiles. Instead, the
 catalog is kept as `herdr-endpoints.json` and `./herdr-sync-machines.sh` pushes
 it to every saved machine over SSH (`--pull <ssh-target>` fetches one back).
-macOS additionally links `kanata.kbd` to `~/.config/kanata/kanata.kbd` and
-`kanata-nk65.kbd` (NK65 external keyboard) to `~/.config/kanata/kanata-nk65.kbd`.
+macOS additionally links `kanata.kbd` to `~/.config/kanata/kanata.kbd`.
 
 WSL2 skips the Zed, Kanata, Neru, and Herdr links because those applications normally
 run on the Windows host. tmux clipboard copying uses `clip.exe` inside WSL2,
@@ -107,6 +106,35 @@ Zed, Ghostty, and Kanata themselves are not installed automatically. Neru is:
 on macOS it is installed from the `y3owk1n/tap` Homebrew cask, and on Linux the
 installer downloads the release build from the upstream project after adding
 the required runtime libraries.
+
+### Kanata on macOS
+
+`kanata.kbd` is a single config for the built-in keyboard, the NK65, and the
+Keychron K2. Per-keyboard differences (the NK65's Windows modifier row, the K2's
+home-row and Escape tweaks) use `switch` with `device-history`. kanata only grabs
+keyboards when it starts, so two launchd daemons in `launchd/` run it:
+
+- `com.kanata.remap.plist` runs kanata with `~/.config/kanata/kanata.kbd`.
+- `com.kanata.watch.plist` polls for the external keyboards every 2s and
+  restarts kanata when one is plugged in or removed. Keep its names in sync
+  with `macos-dev-names-include`.
+
+They are system daemons with an absolute path to the config, so install them by
+hand (`install.sh` does not run as root):
+
+```sh
+sudo cp launchd/com.kanata.*.plist /Library/LaunchDaemons/
+sudo chown root:wheel /Library/LaunchDaemons/com.kanata.*.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.kanata.remap.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.kanata.watch.plist
+```
+
+The config is a symlink into this repo, so the kanata binary needs Full Disk
+Access as well as Input Monitoring and Accessibility (named "Device Control and
+Data Access" on newer macOS) in System Settings → Privacy & Security. Grant them
+to the real binary (`readlink -f "$(which kanata)"`), and again after rebuilding it.
+The NK65's Caps Lock must send plain `KC_CAPS` (set in VIA) so kanata handles the
+Esc/Ctrl tap-hold.
 
 ## YoRHa Themes
 
