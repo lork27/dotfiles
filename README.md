@@ -140,7 +140,14 @@ Esc/Ctrl tap-hold.
 
 The optional Light, Dark and OLED v2 variants keep the original defaults.
 Run `change-theme yorha-light-v2` in light mode or `change-theme yorha-dark-v2`
-or `change-theme yorha-oled-v2` in dark mode. Herdr follows the terminal.
+or `change-theme yorha-oled-v2` in dark mode. Herdr follows the terminal and uses the v2 sidebar, panel, focus and
+selection colors from `themes/catalog.json`. Run `change-theme` and confirm
+your v2 choice again to update an existing installation. The switcher inserts
+a marked block under the stock terminal theme, reloads Herdr when available,
+and removes that block when both slots use other themes. Canceling restores the
+previous config. Existing custom themes are left alone. On systems where
+`config.toml` links to `herdr.toml`, switching changes that tracked file.
+On Windows, rerun `windows/apply.ps1` to refresh the installed switcher and catalog.
 VS Code uses inverted active tabs. Zed keeps the shared tab text readable
 with a contrasting surface and highlights the focused pane.
 

@@ -34,6 +34,22 @@
       "zed": "Yorha Light v2",
       "vscode": "Yorha Light v2",
       "windowsTerminal": "Yorha Light v2",
+      "herdr": {
+        "sidebar_bg": "#bbb89f",
+        "panel_bg": "#e1dec3",
+        "active_row_bg": "#39382f",
+        "selection_bg": "#49473b",
+        "accent": "#39382f",
+        "text": "#39382f",
+        "subtext0": "#514d42",
+        "overlay0": "#777361",
+        "overlay1": "#5b574c",
+        "surface_dim": "#c3bea9",
+        "surface0": "#49473b",
+        "surface1": "#565447",
+        "red": "#8c3627",
+        "green": "#43552d"
+      },
       "swatches": ["#d1cdb7", "#49473b", "#7e4226", "#4c593a", "#44586a", "#6b4c55"]
     },
     {
@@ -134,6 +150,22 @@
       "zed": "Yorha Dark v2",
       "vscode": "Yorha Dark v2",
       "windowsTerminal": "Yorha Dark v2",
+      "herdr": {
+        "sidebar_bg": "#37342c",
+        "panel_bg": "#413d34",
+        "active_row_bg": "#c3bfa3",
+        "selection_bg": "#d1cdb7",
+        "accent": "#d1cdb7",
+        "text": "#e1dec9",
+        "subtext0": "#bdb9a6",
+        "overlay0": "#918b79",
+        "overlay1": "#bdb9a6",
+        "surface_dim": "#504b40",
+        "surface0": "#c3bfa3",
+        "surface1": "#d1cdb7",
+        "red": "#ffad93",
+        "green": "#b7bd9a"
+      },
       "swatches": ["#2b2823", "#c3bfa3", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
     },
     {
@@ -154,6 +186,22 @@
       "zed": "Yorha OLED v2",
       "vscode": "Yorha OLED v2",
       "windowsTerminal": "Yorha OLED v2",
+      "herdr": {
+        "sidebar_bg": "#141410",
+        "panel_bg": "#201f1b",
+        "active_row_bg": "#bdb89b",
+        "selection_bg": "#d1cdb7",
+        "accent": "#d1cdb7",
+        "text": "#d6d2bb",
+        "subtext0": "#aaa690",
+        "overlay0": "#898374",
+        "overlay1": "#aaa690",
+        "surface_dim": "#302e27",
+        "surface0": "#bdb89b",
+        "surface1": "#d1cdb7",
+        "red": "#ffad93",
+        "green": "#b7bd9a"
+      },
       "swatches": ["#000000", "#bdb89b", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
     },
     {

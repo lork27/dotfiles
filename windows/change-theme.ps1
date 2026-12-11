@@ -21,6 +21,7 @@ $Esc = [char]27
 $Bel = [char]7
 $ConfigDir = Join-Path $HOME '.config\change-theme'
 $StatePath = Join-Path $ConfigDir 'state.json'
+$HerdrPath = if ($env:HERDR_CONFIG_PATH) { $env:HERDR_CONFIG_PATH } else { Join-Path $env:APPDATA 'herdr\config.toml' }
 $ZedSettingsPath = Join-Path $env:APPDATA 'Zed\settings.json'
 $VsCodeSettingsPath = Join-Path $env:APPDATA 'Code\User\settings.json'
 
@@ -286,12 +287,42 @@ function Update-VsCode {
     Write-Utf8Text $VsCodeSettingsPath ((Format-JsonClean $data) + "`n")
 }
 
+function Write-Herdr([string] $Text) {
+    if ((Read-Utf8Text $HerdrPath) -ceq $Text) { return }
+    Write-Utf8Text $HerdrPath $Text
+    if (Get-Command herdr -ErrorAction SilentlyContinue) {
+        try { & herdr server reload-config *> $null } catch { } # Server may be offline.
+    }
+}
+
+function Update-Herdr($LightTheme, $DarkTheme) {
+    if (-not (Test-Path -LiteralPath $HerdrPath -PathType Leaf)) { return }
+    $raw = Read-Utf8Text $HerdrPath
+    $base = $raw -creplace '(?ms)^# >>> change-theme Herdr\n.*?^# <<< change-theme Herdr\n', ''
+    $match = [regex]::Match($base, '(?m)^\[theme\]\n(?:[ \t]*#.*\n)*name = "terminal"\n(?=(?:[ \t]*(?:#.*)?\n)*(?:\[|\Z))')
+    if (-not $match.Success -or $base -cmatch '(?m)^[ \t]*\[\s*theme\s*\.') { return }
+    $block = @('# >>> change-theme Herdr', 'auto_switch = true', 'light_name = "terminal"', 'dark_name = "terminal"')
+    foreach ($entry in @($LightTheme, $DarkTheme)) {
+        if (-not $entry.herdr) { continue }
+        $block += "[theme.custom.$($entry.appearance)]"
+        foreach ($color in $entry.herdr.PSObject.Properties) {
+            $block += ('{0} = "{1}"' -f $color.Name, $color.Value)
+        }
+    }
+    if ($block.Count -gt 4) {
+        $block += '# <<< change-theme Herdr'
+        $base = $base.Insert($match.Index + $match.Length, (($block -join "`n") + "`n"))
+    }
+    Write-Herdr $base
+}
+
 function Apply-Themes {
     param($ById, $State, [string] $OsMode, $SchemeLookup)
     $light = $ById[$State.light]
     $dark = $ById[$State.dark]
     if ($OsMode -eq 'light') { $active = $light } else { $active = $dark }
     Update-WindowsTerminal $active $SchemeLookup
+    Update-Herdr $light $dark
     Update-Zed $light $dark
     Update-VsCode $light $dark $OsMode
 }
@@ -331,11 +362,13 @@ function Save-State {
 function Get-ConfigSnapshot {
     $wtPath = Find-WindowsTerminalSettings
     $snap = @{
+        herdr  = $null
         wtPath = $wtPath
         wt     = $null
         zed    = $null
         vscode = $null
     }
+    if (Test-Path -LiteralPath $HerdrPath) { $snap.herdr = Read-Utf8Text $HerdrPath }
     if ($wtPath -and (Test-Path -LiteralPath $wtPath)) { $snap.wt = Read-Utf8Text $wtPath }
     if (Test-Path -LiteralPath $ZedSettingsPath) { $snap.zed = Read-Utf8Text $ZedSettingsPath }
     if (Test-Path -LiteralPath $VsCodeSettingsPath) { $snap.vscode = Read-Utf8Text $VsCodeSettingsPath }
@@ -344,6 +377,7 @@ function Get-ConfigSnapshot {
 
 function Restore-ConfigSnapshot {
     param($Snap)
+    if ($null -ne $Snap.herdr) { Write-Herdr $Snap.herdr }
     if ($Snap.wtPath -and $null -ne $Snap.wt) { Write-Utf8Text $Snap.wtPath $Snap.wt }
     if ($null -ne $Snap.zed) { Write-Utf8Text $ZedSettingsPath $Snap.zed }
     if ($null -ne $Snap.vscode) { Write-Utf8Text $VsCodeSettingsPath $Snap.vscode }

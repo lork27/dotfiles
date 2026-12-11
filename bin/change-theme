@@ -26,6 +26,7 @@ from typing import Any
 STATE_PATH = Path.home() / ".config" / "change-theme" / "state.json"
 GHOSTTY_DIR = Path.home() / ".config" / "ghostty"
 GHOSTTY_THEME_CONF = GHOSTTY_DIR / "theme.conf"
+HERDR_CONFIG = Path(os.environ.get("HERDR_CONFIG_PATH") or Path.home() / ".config/herdr/config.toml")
 ZED_SETTINGS = Path.home() / ".config" / "zed" / "settings.json"
 
 
@@ -317,9 +318,42 @@ def update_vscode(light: dict[str, Any], dark: dict[str, Any], os_mode: str) -> 
     atomic_write(settings_path, json.dumps(data, indent=4, ensure_ascii=False) + "\n")
 
 
+def write_herdr(content: str) -> None:
+    if HERDR_CONFIG.read_text(encoding="utf-8") == content:
+        return
+    atomic_write(HERDR_CONFIG, content)
+    try:
+        subprocess.run(["herdr", "server", "reload-config"], capture_output=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # Herdr may be offline. It reads the file on the next launch.
+
+
+def update_herdr(light: dict[str, Any], dark: dict[str, Any]) -> None:
+    if not HERDR_CONFIG.is_file():
+        return
+    raw = HERDR_CONFIG.read_text(encoding="utf-8")
+    start = "# >>> change-theme Herdr"
+    end = "# <<< change-theme Herdr"
+    base = re.sub(rf"(?ms)^{start}\n.*?^{end}\n", "", raw)
+    # Only extend the stock terminal theme. Leave personal overrides alone.
+    match = re.search(r'(?m)^\[theme\]\n(?:[ \t]*#.*\n)*name = "terminal"\n(?=(?:[ \t]*(?:#.*)?\n)*(?:\[|\Z))', base)
+    if not match or re.search(r"(?m)^[ \t]*\[\s*theme\s*\.", base):
+        return
+    block = [start, "auto_switch = true", 'light_name = "terminal"', 'dark_name = "terminal"']
+    for mode, theme in (("light", light), ("dark", dark)):
+        if colors := theme.get("herdr"):
+            block.append(f"[theme.custom.{mode}]")
+            block.extend(f'{key} = "{value}"' for key, value in colors.items())
+    if len(block) > 4:
+        pos = match.end()
+        base = base[:pos] + "\n".join([*block, end, ""]) + base[pos:]
+    write_herdr(base)
+
+
 def snapshot_configs() -> dict[str, str | None]:
     snap: dict[str, str | None] = {}
     for key, path in (
+        ("herdr", HERDR_CONFIG),
         ("ghostty", GHOSTTY_THEME_CONF),
         ("zed", ZED_SETTINGS),
         ("vscode", vscode_settings_path()),
@@ -345,6 +379,9 @@ def restore_snapshot(snap: dict[str, str | None]) -> None:
             atomic_write(GHOSTTY_THEME_CONF, snap["ghostty"])
         reload_ghostty()
 
+    if snap["herdr"] is not None and HERDR_CONFIG.is_file():
+        write_herdr(snap["herdr"])
+
     if snap["zed"] is not None and ZED_SETTINGS.exists():
         atomic_write(ZED_SETTINGS, snap["zed"])
 
@@ -361,6 +398,7 @@ def apply_themes(
     light = by_id[state["light"]]
     dark = by_id[state["dark"]]
     update_ghostty(light, dark)
+    update_herdr(light, dark)
     update_zed(light, dark)
     update_vscode(light, dark, os_mode)
 
