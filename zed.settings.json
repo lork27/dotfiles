@@ -43,7 +43,7 @@
   "theme": {
     "mode": "system",
     "light": "Yorha",
-    "dark": "Yorha OLED"
+    "dark": "Yorha Dark"
   },
   "vim_mode": true,
   "ui_font_size": 18,
