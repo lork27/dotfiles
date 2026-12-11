@@ -32,13 +32,16 @@ cat > "$stage/[Content_Types].xml" <<'EOF'
 </Types>
 EOF
 
-rm -f "$out"
-out_abs="$PWD/$out"
-(
-  cd "$stage"
-  zip -X -q "$out_abs" \
-    '[Content_Types].xml' '_rels/.rels' 'extension.vsixmanifest' \
-    'extension/package.json' 'extension/themes/yorha-light-color-theme.json' 'extension/themes/yorha-dark-color-theme.json' 'extension/themes/yorha-oled-color-theme.json'
-)
+python3 - "$stage" "$out" <<'PYTHON'
+from pathlib import Path
+import sys
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(sys.argv[1])
+with ZipFile(sys.argv[2], "w", ZIP_DEFLATED) as package:
+    for source in sorted(root.rglob("*")):
+        if source.is_file():
+            package.write(source, source.relative_to(root).as_posix())
+PYTHON
 
 echo "built $out"

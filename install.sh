@@ -484,6 +484,9 @@ install_yorha_themes() {
   link_file themes/ghostty/yorha .config/ghostty/themes/yorha
   link_file themes/ghostty/yorha-dark .config/ghostty/themes/yorha-dark
   link_file themes/ghostty/yorha-oled .config/ghostty/themes/yorha-oled
+  link_file themes/ghostty/yorha-light-v2 .config/ghostty/themes/yorha-light-v2
+  link_file themes/ghostty/yorha-dark-v2 .config/ghostty/themes/yorha-dark-v2
+  link_file themes/ghostty/yorha-oled-v2 .config/ghostty/themes/yorha-oled-v2
   link_file themes/ghostty/oxocarbon-oled .config/ghostty/themes/oxocarbon-oled
   link_file bin/change-theme .local/bin/change-theme
 

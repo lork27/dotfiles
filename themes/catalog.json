@@ -27,6 +27,16 @@
       "swatches": ["#d1cdb7", "#3f3b33", "#7e4226", "#4c593a", "#44586a", "#6b4c55"]
     },
     {
+      "id": "yorha-light-v2",
+      "name": "YoRHa Light v2",
+      "appearance": "light",
+      "ghostty": "yorha-light-v2",
+      "zed": "Yorha Light v2",
+      "vscode": "Yorha Light v2",
+      "windowsTerminal": "Yorha Light v2",
+      "swatches": ["#d1cdb7", "#49473b", "#7e4226", "#4c593a", "#44586a", "#6b4c55"]
+    },
+    {
       "id": "catppuccin-latte",
       "name": "Catppuccin Latte",
       "appearance": "light",
@@ -117,6 +127,16 @@
       "swatches": ["#2b2823", "#d1cdb7", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
     },
     {
+      "id": "yorha-dark-v2",
+      "name": "YoRHa Dark v2",
+      "appearance": "dark",
+      "ghostty": "yorha-dark-v2",
+      "zed": "Yorha Dark v2",
+      "vscode": "Yorha Dark v2",
+      "windowsTerminal": "Yorha Dark v2",
+      "swatches": ["#2b2823", "#c3bfa3", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
+    },
+    {
       "id": "yorha-oled",
       "name": "YoRHa OLED",
       "appearance": "dark",
@@ -125,6 +145,16 @@
       "vscode": "Yorha OLED",
       "windowsTerminal": "Yorha OLED",
       "swatches": ["#000000", "#d1cdb7", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
+    },
+    {
+      "id": "yorha-oled-v2",
+      "name": "YoRHa OLED v2",
+      "appearance": "dark",
+      "ghostty": "yorha-oled-v2",
+      "zed": "Yorha OLED v2",
+      "vscode": "Yorha OLED v2",
+      "windowsTerminal": "Yorha OLED v2",
+      "swatches": ["#000000", "#bdb89b", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
     },
     {
       "id": "catppuccin-mocha",

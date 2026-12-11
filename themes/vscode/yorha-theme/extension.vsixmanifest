@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="yorha-theme" Version="1.0.0" Publisher="yorha"/>
+    <Identity Language="en-US" Id="yorha-theme" Version="1.1.0" Publisher="yorha"/>
     <DisplayName>Yorha Theme (NieR)</DisplayName>
     <Description xml="false">YoRHa light/dark themes ported from ~/.config/zed/themes/yorha.json (same palette as Ghostty yorha / yorha-dark).</Description>
     <Tags>theme,yorha,nier</Tags>
@@ -10,7 +10,7 @@
     <ThemeColor>#D1CDB7</ThemeColor>
   </Metadata>
   <Installation>
-    <InstallationMethod Id="yorha.yorha-theme" Version="1.0.0"/>
+    <InstallationMethod Id="yorha.yorha-theme" Version="1.1.0"/>
   </Installation>
   <Properties>
     <Property Name="Microsoft.VisualStudio.Code.EngineVersion" Value="1.75.0"/>
@@ -22,5 +22,8 @@
     <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-light-color-theme.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-dark-color-theme.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-oled-color-theme.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-light-v2-color-theme.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-dark-v2-color-theme.json" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Code.Theme" Path="extension/themes/yorha-oled-v2-color-theme.json" Addressable="true"/>
   </Assets>
 </PackageManifest>

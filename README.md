@@ -110,6 +110,13 @@ the required runtime libraries.
 
 ## YoRHa Themes
 
+The optional Light, Dark and OLED v2 variants keep the original defaults.
+Run `change-theme yorha-light-v2` in light mode or `change-theme yorha-dark-v2`
+or `change-theme yorha-oled-v2` in dark mode. Herdr follows the terminal.
+VS Code uses inverted active tabs. Zed keeps the shared tab text readable
+with a contrasting surface and highlights the focused pane.
+
+
 `themes/` holds the NieR: Automata YoRHa palettes shared across this machine's
 apps, so light/dark mode follows the OS appearance everywhere:
 
@@ -121,7 +128,8 @@ apps, so light/dark mode follows the OS appearance everywhere:
   `zed.settings.json` selects themes with `"theme": {"mode": "system", ...}` and
   auto-installs the `catppuccin`, `tokyo-night`, and `kanagawa-themes` Zed extensions.
 - `themes/ghostty/yorha`, `themes/ghostty/yorha-dark`, `themes/ghostty/yorha-oled`,
-  and `themes/ghostty/oxocarbon-oled` link into `~/.config/ghostty/themes/`; the
+  `themes/ghostty/yorha-light-v2`, `themes/ghostty/yorha-dark-v2`,
+  `themes/ghostty/yorha-oled-v2`, and `themes/ghostty/oxocarbon-oled` link into `~/.config/ghostty/themes/`; the
   Ghostty config defaults to `theme = light:yorha,dark:yorha-dark` and loads an
   optional runtime override from `~/.config/ghostty/theme.conf` written by
   `change-theme`.
@@ -136,7 +144,7 @@ apps, so light/dark mode follows the OS appearance everywhere:
   `themes/windows-terminal/catalog.schemes.json` hold the YoRHa and curated catalog
   color schemes. `windows\apply.ps1` merges them into Windows Terminal's own
   `settings.json` and sets `profiles.defaults.colorScheme` to the scheme for this
-  machine. In each YoRHa scheme the slot on the background side (`black` in Yorha Dark,
+  machine. In each original YoRHa scheme the slot on the background side (`black` in Yorha Dark,
   `white` in Yorha) equals the background, as in Windows Terminal's built-in schemes;
   ink, paper, hues and selection colors match `themes/ghostty/*`. Two Windows Terminal
   details: a Microsoft Store install keeps its settings under

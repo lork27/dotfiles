@@ -2,7 +2,7 @@
 	"name": "yorha-theme",
 	"displayName": "Yorha Theme (NieR)",
 	"description": "YoRHa light/dark themes ported from the Zed yorha.json theme.",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"publisher": "yorha",
 	"engines": {
 		"vscode": "^1.75.0"
@@ -29,12 +29,25 @@
 				"id": "Yorha OLED",
 				"uiTheme": "vs-dark",
 				"path": "./themes/yorha-oled-color-theme.json"
+			},
+			{
+				"label": "Yorha Light v2",
+				"id": "Yorha Light v2",
+				"uiTheme": "vs",
+				"path": "./themes/yorha-light-v2-color-theme.json"
+			},
+			{
+				"label": "Yorha Dark v2",
+				"id": "Yorha Dark v2",
+				"uiTheme": "vs-dark",
+				"path": "./themes/yorha-dark-v2-color-theme.json"
+			},
+			{
+				"label": "Yorha OLED v2",
+				"id": "Yorha OLED v2",
+				"uiTheme": "vs-dark",
+				"path": "./themes/yorha-oled-v2-color-theme.json"
 			}
 		]
-	},
-	"__metadata": {
-		"installedTimestamp": 1795203966760,
-		"targetPlatform": "undefined",
-		"size": 22097
 	}
 }
