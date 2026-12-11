@@ -95,7 +95,8 @@ Herdr's saved SSH machine list lives in per-client state
 through a symlink, so it is not linked from these dotfiles. Instead, the
 catalog is kept as `herdr-endpoints.json` and `./herdr-sync-machines.sh` pushes
 it to every saved machine over SSH (`--pull <ssh-target>` fetches one back).
-macOS additionally links `kanata.kbd` to `~/.config/kanata/kanata.kbd`.
+macOS additionally links `kanata.kbd` to `~/.config/kanata/kanata.kbd` and
+`kanata-nk65.kbd` (NK65 external keyboard) to `~/.config/kanata/kanata-nk65.kbd`.
 
 WSL2 skips the Zed, Kanata, Neru, and Herdr links because those applications normally
 run on the Windows host. tmux clipboard copying uses `clip.exe` inside WSL2,

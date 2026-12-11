@@ -440,6 +440,7 @@ link_dotfiles() {
 
   if [[ "$PACKAGE_MANAGER" == brew ]]; then
     link_file kanata.kbd .config/kanata/kanata.kbd
+    link_file kanata-nk65.kbd .config/kanata/kanata-nk65.kbd
   fi
 }
 
