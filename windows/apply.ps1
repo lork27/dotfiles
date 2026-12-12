@@ -1,8 +1,8 @@
 # Applies this repo's Windows-side configs: Zed (settings + Yorha palette),
-# Herdr, Windows Terminal (YoRHa color schemes merged into its own settings.json)
-# and the PowerShell profile. Windows apps rewrite their own config files, so these
-# are copied rather than symlinked; an existing file is backed up once to <name>.bak
-# before being replaced.
+# Herdr and its Herdscope plugin (installing the Windows patch), Windows Terminal
+# (YoRHa color schemes merged into its own settings.json) and the PowerShell profile.
+# Windows apps rewrite their own config files, so these are copied rather than
+# symlinked; an existing file is backed up once to <name>.bak before being replaced.
 #
 #   powershell -NoProfile -File windows\apply.ps1 [-DryRun] [-Light | -Dark]
 #
@@ -102,6 +102,138 @@ function Merge-ByName {
         if ($index -ge 0) { $list[$index] = $item } else { [void] $list.Add($item) }
     }
     , @($list)
+}
+
+function Invoke-Native {
+    # Native stderr becomes a terminating error under $ErrorActionPreference = 'Stop',
+    # so command probes run with it relaxed and report only their exit code and output.
+    param([string] $Program, [string[]] $Arguments)
+
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $code = -1
+    $output = ''
+    try {
+        try {
+            $output = (& $Program @Arguments 2>&1) -join "`n"
+            if ($null -eq $LASTEXITCODE) { $code = 0 } else { $code = $LASTEXITCODE }
+        }
+        catch {
+            $output = $_.Exception.Message
+        }
+    }
+    finally {
+        $ErrorActionPreference = $old
+    }
+    return [pscustomobject]@{ Code = $code; Output = $output }
+}
+
+function Test-Python3 {
+    param([string] $Program)
+
+    $result = Invoke-Native $Program @('-c', 'import sys; print(1 if sys.version_info >= (3, 11) else 0)')
+    return $result.Code -eq 0 -and $result.Output.Trim() -eq '1'
+}
+
+function Ensure-Python3 {
+    # Herdr runs plugin commands as plain `python3`. Python's launcher chooses the
+    # newest Python by default, and a copy of py.exe named python3.exe does too.
+    $command = Get-Command python3 -ErrorAction SilentlyContinue
+    if ($command -and $command.Source -notlike '*\Microsoft\WindowsApps\*' -and (Test-Python3 $command.Source)) {
+        return
+    }
+    $launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($launcher) {
+        $folder = Split-Path -Parent $launcher.Source
+        $alias = Join-Path $folder 'python3.exe'
+        if (-not (Test-Path -LiteralPath $alias)) {
+            if ($DryRun) {
+                Write-Host "would write: $alias"
+                return
+            }
+            Copy-Item -LiteralPath $launcher.Source -Destination $alias
+            Write-Host "wrote: $alias"
+        }
+        if (Test-Python3 $alias) {
+            $resolved = Get-Command python3 -ErrorAction SilentlyContinue
+            if (-not $resolved -or $resolved.Source -ne $alias) {
+                Write-Host "warning: put $folder before other python3 entries on PATH"
+            }
+            return
+        }
+    }
+    Write-Host 'warning: Herdscope needs Python 3.11+ as python3 on PATH'
+}
+
+function Get-HerdscopePlugin {
+    $result = Invoke-Native 'herdr' @('plugin', 'list', '--json')
+    if ($result.Code -ne 0) {
+        return $null
+    }
+    try {
+        $plugins = ($result.Output | ConvertFrom-Json).result.plugins
+        return @($plugins) | Where-Object { $_.plugin_id -eq 'emanuel2718.herdscope' } | Select-Object -First 1
+    }
+    catch {
+        return $null
+    }
+}
+
+function Install-Herdscope {
+    # Upstream Herdscope is macOS/Linux only, so a Windows install gets this repo's
+    # patch. Herdr updates replace the managed checkout, so reapply after updating.
+    if (-not (Get-Command herdr -ErrorAction SilentlyContinue)) {
+        Write-Host 'skip (herdr not found)'
+        return
+    }
+    $plugin = Get-HerdscopePlugin
+    if (-not $plugin) {
+        if ($DryRun) {
+            Write-Host 'would install: Herdscope'
+            return
+        }
+        Write-Host 'installing Herdscope'
+        $install = Invoke-Native 'herdr' @('plugin', 'install', 'emanuel2718/herdscope', '--yes')
+        if ($install.Code -ne 0) {
+            Write-Host 'warning: could not install the Herdscope plugin'
+            return
+        }
+        $plugin = Get-HerdscopePlugin
+    }
+    if (-not $plugin) {
+        Write-Host 'warning: Herdscope is not registered'
+        return
+    }
+    if (-not $plugin.source -or $plugin.source.kind -ne 'github') {
+        Write-Host "skip patch (Herdscope is linked locally): $($plugin.plugin_root)"
+        return
+    }
+    $patch = Join-Path $RepoRoot 'windows\herdscope-windows.patch'
+    if (-not (Test-Path -LiteralPath $patch)) {
+        Write-Host "skip (missing patch): $patch"
+        return
+    }
+    $applied = Invoke-Native 'git' @('-C', $plugin.plugin_root, 'apply', '--reverse', '--check', $patch)
+    if ($applied.Code -eq 0) {
+        Write-Host 'up to date: Herdscope Windows patch'
+        return
+    }
+    $clean = Invoke-Native 'git' @('-C', $plugin.plugin_root, 'apply', '--check', $patch)
+    if ($clean.Code -ne 0) {
+        Write-Host 'warning: Herdscope patch no longer applies; update windows\herdscope-windows.patch'
+        return
+    }
+    if ($DryRun) {
+        Write-Host "would patch: $($plugin.plugin_root)"
+        return
+    }
+    $result = Invoke-Native 'git' @('-C', $plugin.plugin_root, 'apply', $patch)
+    if ($result.Code -eq 0) {
+        Write-Host 'patched: Herdscope for Windows'
+    }
+    else {
+        Write-Host 'warning: could not apply the Herdscope Windows patch'
+    }
 }
 
 function Install-WindowsTerminal {
@@ -257,6 +389,10 @@ Install-File (Join-Path $RepoRoot 'themes\zed\oled.json') "$env:APPDATA\Zed\them
 # Herdr: same tracked config as macOS/Linux; theme = "terminal" then follows
 # the Windows Terminal palette installed below.
 Install-File (Join-Path $RepoRoot 'herdr.toml') "$env:APPDATA\herdr\config.toml" $null "$env:APPDATA\herdr"
+
+# Herdscope (the fuzzy finder bound in herdr.toml) and the Python it needs.
+Ensure-Python3
+Install-Herdscope
 
 # Windows Terminal: merge YoRHa and catalog schemes and select the palette for this machine.
 Install-WindowsTerminal @(

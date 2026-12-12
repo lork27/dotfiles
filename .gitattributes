@@ -1,0 +1,2 @@
+# A patch must keep its own line endings to apply with git apply.
+windows/*.patch -text

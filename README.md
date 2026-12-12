@@ -223,6 +223,11 @@ The script is idempotent, stops on the first error, backs a replaced file up to
   wholesale - edit `windows\zed.settings.json` instead of adding settings in `%APPDATA%`.
 - `herdr.toml` (the same file as on macOS/Linux) to
   `%APPDATA%\herdr\config.toml`
+- installs [Herdscope](https://github.com/emanuel2718/herdscope) when `herdr` is
+  present, applies `windows\herdscope-windows.patch` to its managed checkout, and
+  makes `python3` resolve to Python 3.11+ (copying `py.exe` to `python3.exe` in
+  the launcher folder when needed). A `herdr plugin update` replaces the
+  checkout, so rerun this script afterwards.
 - `themes\windows-terminal\yorha.schemes.json` and
   `themes\windows-terminal\catalog.schemes.json` merged into Windows Terminal's
   `settings.json` (Store installs: `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\`).
@@ -273,6 +278,12 @@ on Linux.
 plugin is installed on top of it. `herdr.toml` is linked to
 `~/.config/herdr/config.toml` and binds `prefix+f` to open Herdscope. After a fresh install,
 reload Herdr's config with `herdr server reload-config` to pick up the key binding.
+
+Upstream Herdscope supports only macOS and Linux, so on the Windows host
+`windows\apply.ps1` installs it, applies `windows\herdscope-windows.patch` to the
+managed checkout, and makes `python3` resolve to Python 3.11+ through the Python
+launcher when it can. `herdr plugin update` replaces the patched checkout, so rerun
+`apply.ps1` afterwards. The patch is only needed until Herdscope supports Windows upstream.
 
 ## Ghostty And SSH
 

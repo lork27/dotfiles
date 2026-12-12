@@ -1,0 +1,1355 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index de561e1..e856802 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,6 +6,16 @@ All notable changes to Herdscope are documented here. The format follows
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- Windows support: the picker runs in Herdr's ConPTY popup, reads virtual-terminal input,
++  talks to Herdr's named-pipe API, and records agent statuses without a shell.
++
++### Changed
++
++- The open action is now `python3 -m herdscope open`, so one command works on every platform;
++  `scripts/open.sh` is gone.
++
+ ## [0.1.1] - 2026-11-02
+ 
+ ### Fixed
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index d5dee35..bb5309c 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -5,7 +5,7 @@ than a fix, please open an issue first, so we can agree on the shape of it befor
+ 
+ ## Development setup
+ 
+-Herdscope is plain Python 3.11+ and POSIX `sh`, with no dependencies to install.
++Herdscope is plain Python 3.11+ (and POSIX `sh` on macOS and Linux), with no dependencies to install.
+ 
+ ```sh
+ git clone https://github.com/emanuel2718/herdscope && cd herdscope
+@@ -33,8 +33,8 @@ need no running Herdr. If `fzf` is installed, the ranking tests also compare aga
+ | Path                       | What it is                                                                |
+ | -------------------------- | ------------------------------------------------------------------------- |
+ | `herdr-plugin.toml`        | The manifest: the action, the popup, and two event hooks                  |
+-| `scripts/open.sh`          | The action a key runs: opens the popup without starting Python            |
+-| `scripts/record-status.sh` | The status hook: notes when each agent's status began                     |
++| `herdscope/__main__.py`    | Entry points, including the action a key runs to open the popup           |
++| `scripts/record-status.sh` | The status hook on macOS and Linux: notes when each agent's status began  |
+ | `herdscope/__main__.py`    | Entry points: `ui`, `record-visit`, `list`                                |
+ | `herdscope/herdr.py`       | Herdr's socket API and CLI, and the environment Herdr runs plugins in     |
+ | `herdscope/history.py`     | Visit history (frecency) and status times                                 |
+@@ -54,7 +54,7 @@ These are what keep Herdscope fast and dependable. Changes should keep them true
+ 
+ - **Nothing to install.** The standard library only, so `herdr plugin install` is all it takes.
+ - **Hooks stay tiny.** The status hook runs on every agent's every status change, so it is
+-  `sh`. The focus hook imports only what it needs. Don't add work to either lightly.
++  `sh` (Python on Windows). The focus hook imports only what it needs. Don't add work to either lightly.
+ - **The UI thread never waits.** Herdr, the disk and other machines are read on background
+   threads; the loop only draws and handles input. A slow machine must never delay local panes.
+ - **Work only on change.** Typing re-matches only what the query can still match, refreshes
+diff --git a/README.md b/README.md
+index b60800b..c8d61a4 100644
+--- a/README.md
++++ b/README.md
+@@ -36,11 +36,13 @@ Every agent, terminal and command in one list, ranked by what needs you, with a
+ - **Your colors.** Your terminal's palette, or Herdr's `[theme]` if you set one.
+ - **Fast at any size.** Under 50 ms to open, a few milliseconds a keystroke with a thousand
+   panes, and nothing running while it's closed but two tiny hooks. See [Performance](#performance).
+-- **No dependencies.** Python's standard library and `sh`; `herdr plugin install` is all it takes.
++- **No dependencies.** Python's standard library (and `sh` on macOS and Linux);
++  `herdr plugin install` is all it takes.
+ 
+ ## Install
+ 
+-Requires [Herdr](https://herdr.dev) 0.9.1 or newer and Python 3.11 or newer, on macOS or Linux.
++Requires [Herdr](https://herdr.dev) 0.9.1 or newer and Python 3.11 or newer, on macOS, Linux or
++Windows.
+ 
+ ```sh
+ herdr plugin install emanuel2718/herdscope
+@@ -62,7 +64,9 @@ your panes.
+ > [!NOTE]
+ > Herdr runs plain `python3`. On macOS that may be Apple's Python 3.9, which is too old; if it
+ > is, Herdscope says so when it opens. Install a newer one (`brew install python`) and make sure
+-> it comes first on the `PATH` Herdr starts with.
++> it comes first on the `PATH` Herdr starts with. On Windows, the python.org launcher's
++> `python3.exe` does the same: copy `py.exe` to `python3.exe` in its folder, or put any Python
++> 3.11+ `python3.exe` first on the `PATH` Herdr starts with.
+ 
+ To update, run `herdr plugin update`. To remove it, `herdr plugin uninstall emanuel2718.herdscope`.
+ 
+@@ -160,7 +164,7 @@ Herdscope is built to stay out of the way, however many panes you have.
+ | A keystroke, 1,000 panes                 | ~3 ms                                                   |
+ | A keystroke, 10,000 panes                | ~21 ms; backspacing ~1.5 ms                             |
+ | The open popup, with agents working      | ~3% of one core, mostly animating their spinners        |
+-| An agent's status changes (popup closed) | ~3 ms of CPU, in `sh`                                   |
++| An agent's status changes (popup closed) | ~3 ms of CPU, in `sh` (a short Python start on Windows) |
+ | You focus a pane (popup closed)          | ~30 ms of CPU, to count the visit                       |
+ 
+ Measured on an Apple M2 Max with Python 3.15; `python3 tools/benchmark.py` measures the picker's
+@@ -215,7 +219,8 @@ too.
+ <details>
+ <summary><b>What does Herdscope store, and where?</b></summary>
+ 
+-Everything lives in `~/.local/state/herdr/plugins/emanuel2718.herdscope/`: your visit counts
++Everything lives in `~/.local/state/herdr/plugins/emanuel2718.herdscope/` on macOS and Linux, or
++`%LOCALAPPDATA%\herdr\plugins\emanuel2718.herdscope\` on Windows: your visit counts
+ (`history.sqlite3`, kept for 90 days), when each agent's status began (`status/`), and the last
+ panes seen on other machines (`machines.json`). It reads Herdr's `config.toml` for your theme
+ and keys. It makes no network connections of its own. See [SECURITY.md](SECURITY.md).
+diff --git a/herdr-plugin.toml b/herdr-plugin.toml
+index cd448c3..22a3732 100644
+--- a/herdr-plugin.toml
++++ b/herdr-plugin.toml
+@@ -3,13 +3,13 @@ name = "Herdscope"
+ version = "0.1.1"
+ min_herdr_version = "0.9.1"
+ description = "A fuzzy finder for every agent, terminal and command in Herdr, with live previews"
+-platforms = ["macos", "linux"]
++platforms = ["macos", "linux", "windows"]
+ 
+-# The key binding runs this, which opens the popup without starting Python first.
++# The key binding runs this; Python is already required for the picker.
+ [[actions]]
+ id = "open"
+ title = "Herdscope"
+-command = ["sh", "scripts/open.sh"]
++command = ["python3", "-m", "herdscope", "open"]
+ 
+ [[panes]]
+ id = "picker"
+@@ -24,7 +24,14 @@ command = ["python3", "-m", "herdscope", "ui"]
+ on = "pane.focused"
+ command = ["python3", "-m", "herdscope", "record-visit"]
+ 
+-# Remembers when each agent's status began, for "blocked 2m". Runs on every status change, so it's sh.
++# Remembers when each agent's status began, for "blocked 2m". Runs on every status change, so it's sh
++# where there is one; Windows uses Python so it needs no shell.
+ [[events]]
+ on = "pane.agent_status_changed"
+ command = ["sh", "scripts/record-status.sh"]
++platforms = ["macos", "linux"]
++
++[[events]]
++on = "pane.agent_status_changed"
++command = ["python3", "-m", "herdscope", "record-status"]
++platforms = ["windows"]
+diff --git a/herdscope/__main__.py b/herdscope/__main__.py
+index f545ca2..b3246de 100644
+--- a/herdscope/__main__.py
++++ b/herdscope/__main__.py
+@@ -1,15 +1,17 @@
+ """Herdscope's entry points, as Herdr's manifest calls them.
+ 
+-    python3 -m herdscope [ui]          the picker, in Herdr's popup
+-    python3 -m herdscope record-visit  the pane.focused hook
+-    python3 -m herdscope list          the ranked inventory as JSON, for debugging
++    python3 -m herdscope [ui]           the picker, in Herdr's popup
++    python3 -m herdscope open           the key-bound action that opens the popup
++    python3 -m herdscope record-visit   the pane.focused hook
++    python3 -m herdscope record-status  the pane.agent_status_changed hook on Windows
++    python3 -m herdscope list           the ranked inventory as JSON, for debugging
+ 
+ This file must parse on old Pythons, so that one too old can say so.
+ """
+ 
+ import sys
+ 
+-ACTIONS = ("ui", "record-visit", "list")
++ACTIONS = ("ui", "open", "record-visit", "record-status", "list")
+ USAGE = f"usage: python3 -m herdscope [{' | '.join(ACTIONS)}]"
+ 
+ 
+@@ -27,10 +29,18 @@ def main(action):
+         from herdscope import app
+ 
+         app.main()
++    elif action == "open":
++        from herdscope import herdr
++
++        herdr.open_picker()
+     elif action == "record-visit":
+         from herdscope import history
+ 
+         history.record_visit()
++    elif action == "record-status":
++        from herdscope import history
++
++        history.record_status()
+     elif action == "list":
+         import json
+ 
+diff --git a/herdscope/commands.py b/herdscope/commands.py
+index f4f9386..0a4e645 100644
+--- a/herdscope/commands.py
++++ b/herdscope/commands.py
+@@ -5,6 +5,7 @@ started (a popup is never focused itself), its tab and its workspace.
+ """
+ 
+ import os
++import sys
+ 
+ from herdscope import herdr, inventory, theme
+ 
+@@ -113,15 +114,30 @@ def plural(count, noun):
+ 
+ def later(*args):
+     """Run a herdr command once the popup has closed: it may need the screen to itself."""
+-    herdr.spawn(["sh", "-c", 'sleep 0.3; "$@"', "sh", *args])
++    # Python stands in for sh here: it sleeps without a shell, then runs the command.
++    herdr.spawn(
++        [
++            sys.executable,
++            "-c",
++            "import subprocess,sys,time; time.sleep(0.3); subprocess.run(sys.argv[1:])",
++            *args,
++        ]
++    )
+ 
+ 
+ def installed(program):
+     """Whether `program` is an executable on PATH, as `which` finds it; shutil is slow to import."""
++    if os.path.isabs(program) or os.sep in program or (os.altsep and os.altsep in program):
++        return os.path.isfile(program) and (os.name == "nt" or os.access(program, os.X_OK))
++    names = [program]
++    if os.name == "nt" and not os.path.splitext(program)[1]:
++        # Windows programs are usually found by PATHEXT, as in `claude.cmd`.
++        names = [program + ext for ext in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep)]
+     for folder in os.environ.get("PATH", os.defpath).split(os.pathsep):
+-        path = os.path.join(folder or os.curdir, program)
+-        if os.access(path, os.X_OK) and not os.path.isdir(path):
+-            return True
++        for name in names:
++            path = os.path.join(folder or os.curdir, name)
++            if os.path.isfile(path) and (os.name == "nt" or os.access(path, os.X_OK)):
++                return True
+     return False
+ 
+ 
+@@ -443,11 +459,19 @@ def catalog(snapshot, settings, actions=()):
+ 
+ 
+ # Start the agent; retry once in case the new tab's shell hadn't reached its prompt yet, and turn a
+-# failure into a notification. $0 is herdr, then the agent's name, its kind and the pane.
++# failure into a notification. The argv is herdr, then the agent's name, its kind and the pane.
+ START = (
+-    'start() { "$0" agent start "$1" --kind "$2" --pane "$3" >/dev/null 2>&1; }\n'
+-    'start "$@" || { sleep 1; start "$@"; } || '
+-    '"$0" notification show Herdscope --body "Couldn\'t start $2 in the new tab"'
++    "import subprocess, sys, time\n"
++    "herdr, name, agent, pane = sys.argv[1:5]\n"
++    "argv = [herdr, 'agent', 'start', name, '--kind', agent, '--pane', pane]\n"
++    "def start():\n"
++    "    return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode\n"
++    "if start() != 0:\n"
++    "    time.sleep(1)\n"
++    "    if start() != 0:\n"
++    "        subprocess.run([herdr, 'notification', 'show', 'Herdscope', '--body',\n"
++    "                        f\"Couldn't start {agent} in the new tab\"],\n"
++    "                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+ )
+ 
+ 
+@@ -458,7 +482,9 @@ def start(agent, workspace_id, cwd):
+         tab = herdr.rpc("tab.create", {"workspace_id": workspace_id, "cwd": cwd, "focus": True, "label": None})
+         pane_id = tab["root_pane"]["pane_id"]
+         # Herdr waits until the agent is ready, up to its own timeout; the popup closes meanwhile.
+-        herdr.spawn(["sh", "-c", START, herdr.HERDR, f"{agent}-{pane_id.replace(':', '-')}", agent, pane_id])
++        herdr.spawn(
++            [sys.executable, "-c", START, herdr.HERDR, f"{agent}-{pane_id.replace(':', '-')}", agent, pane_id]
++        )
+ 
+     return run
+ 
+diff --git a/herdscope/herdr.py b/herdscope/herdr.py
+index b261b1f..f044eae 100644
+--- a/herdscope/herdr.py
++++ b/herdscope/herdr.py
+@@ -10,11 +10,40 @@ from pathlib import Path
+ 
+ PLUGIN = os.environ.get("HERDR_PLUGIN_ID", "emanuel2718.herdscope")
+ HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
+-SOCKET = os.environ.get("HERDR_SOCKET_PATH", str(Path.home() / ".config/herdr/herdr.sock"))
+-STATE = Path(
+-    os.environ.get("HERDR_PLUGIN_STATE_DIR")
+-    or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "herdr/plugins" / PLUGIN
+-)
++
++
++def default_socket():
++    if os.name == "nt":
++        return str(Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "herdr/herdr.sock")
++    return str(Path.home() / ".config/herdr/herdr.sock")
++
++
++def default_state():
++    if os.name == "nt":
++        root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
++        return root / "herdr/plugins" / PLUGIN
++    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "herdr/plugins" / PLUGIN
++
++
++SOCKET = os.environ.get("HERDR_SOCKET_PATH") or default_socket()
++STATE = Path(os.environ.get("HERDR_PLUGIN_STATE_DIR") or default_state())
++
++
++def context():
++    """The invocation context Herdr passed, or an empty one when it is absent or malformed."""
++    try:
++        value = json.loads(os.environ.get("HERDR_PLUGIN_CONTEXT_JSON") or "{}")
++    except ValueError:
++        return {}
++    return value if isinstance(value, dict) else {}
++
++
++def socket_id():
++    """A file-name-safe id for this server, so sessions keep their status files apart."""
++    path = SOCKET.lstrip("/\\")
++    if os.name == "nt":
++        path = re.sub(r"[^A-Za-z0-9._-]+", "_", path).strip("_")
++    return path or "default"
+ 
+ 
+ def state():
+@@ -52,17 +81,88 @@ def clean(value):
+     return " ".join(text.split())
+ 
+ 
++def open_picker():
++    """Open the picker popup, passing on the pane the action ran from.
++
++    Opening it again while it is up is not an error.
++    """
++    arguments = ["plugin", "pane", "open", "--plugin", PLUGIN, "--entrypoint", "picker"]
++    if pane := os.environ.get("HERDR_PANE_ID"):
++        arguments += ["--env", f"HERDSCOPE_PANE={pane}"]
++    try:
++        cli(arguments)
++    except RuntimeError as error:
++        if "already open" not in str(error).lower():
++            raise
++
++
+ def rpc(method, params=None):
+     """One request over Herdr's socket; raises RuntimeError with Herdr's message on failure."""
++    payload = (json.dumps({"id": "herdscope", "method": method, "params": params or {}}) + "\n").encode()
++    reply = json.loads(named_pipe(payload) if os.name == "nt" else unix_socket(payload))
++    if "error" in reply:
++        raise RuntimeError(reply["error"]["message"])
++    return reply["result"]
++
++
++def unix_socket(payload):
+     with socket.socket(socket.AF_UNIX) as sock:
+         sock.settimeout(3)
+         sock.connect(SOCKET)
+-        sock.sendall((json.dumps({"id": "herdscope", "method": method, "params": params or {}}) + "\n").encode())
++        sock.sendall(payload)
+         with sock.makefile("r") as stream:
+-            reply = json.loads(stream.readline())
+-    if "error" in reply:
+-        raise RuntimeError(reply["error"]["message"])
+-    return reply["result"]
++            return stream.readline()
++
++
++def named_pipe(payload):
++    """A Windows Herdr server listens on a named pipe whose name is the socket path.
++
++    Named pipes have no socket timeout, so polling with PeekNamedPipe keeps a wedged server
++    from freezing the picker.
++    """
++    import ctypes  # noqa: PLC0415 - only the Windows path needs the extra imports.
++    import msvcrt  # noqa: PLC0415
++    from ctypes import wintypes  # noqa: PLC0415
++
++    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
++    wait_named_pipe = kernel32.WaitNamedPipeW
++    wait_named_pipe.argtypes = [wintypes.LPCWSTR, wintypes.DWORD]
++    wait_named_pipe.restype = wintypes.BOOL
++    peek_named_pipe = kernel32.PeekNamedPipe
++    peek_named_pipe.argtypes = [
++        wintypes.HANDLE,
++        wintypes.LPVOID,
++        wintypes.DWORD,
++        wintypes.LPVOID,
++        ctypes.POINTER(wintypes.DWORD),
++        wintypes.LPVOID,
++    ]
++    peek_named_pipe.restype = wintypes.BOOL
++
++    pipe = SOCKET if SOCKET.startswith("\\\\.\\pipe\\") else "\\\\.\\pipe\\" + SOCKET
++    if not wait_named_pipe(pipe, 3000):
++        raise RuntimeError("Herdr's socket is not available")
++
++    fd = os.open(pipe, os.O_RDWR | getattr(os, "O_BINARY", 0))
++    try:
++        written = 0
++        while written < len(payload):
++            written += os.write(fd, payload[written:])
++        handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
++        deadline, reply = time.monotonic() + 3, b""
++        while not reply.endswith(b"\n"):
++            available = wintypes.DWORD()
++            if not peek_named_pipe(handle, None, 0, None, ctypes.byref(available), None):
++                break  # The server closed the pipe; the empty reply reports the failure.
++            if available.value:
++                reply += os.read(fd, min(65536, available.value))
++            elif time.monotonic() >= deadline:
++                raise RuntimeError("Herdr did not answer in time")
++            else:
++                time.sleep(0.005)  # A short sleep; no busy loop.
++        return reply.decode()
++    finally:
++        os.close(fd)
+ 
+ 
+ def cli(args, stop=None, timeout=6, raw=False):
+@@ -73,14 +173,20 @@ def cli(args, stop=None, timeout=6, raw=False):
+     # Imported here: the hooks never reach other machines, and start faster without it.
+     import subprocess  # noqa: PLC0415
+ 
+-    process = subprocess.Popen(
+-        [HERDR, *args],
+-        stdin=subprocess.DEVNULL,
+-        stdout=subprocess.PIPE,
+-        stderr=subprocess.PIPE,
+-        text=True,
+-        start_new_session=True,
+-    )
++    options = {
++        "stdin": subprocess.DEVNULL,
++        "stdout": subprocess.PIPE,
++        "stderr": subprocess.PIPE,
++        "text": True,
++        # Herdr writes UTF-8; Windows would otherwise decode with the ANSI code page.
++        "encoding": "utf-8",
++        "errors": "replace",
++    }
++    if os.name == "nt":
++        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
++    else:
++        options["start_new_session"] = True
++    process = subprocess.Popen([HERDR, *args], **options)
+     deadline = time.monotonic() + timeout
+     try:
+         while True:
+@@ -107,7 +213,17 @@ def cli(args, stop=None, timeout=6, raw=False):
+         return reply.get("result", reply) if isinstance(reply, dict) else reply
+     finally:
+         if process.poll() is None:
+-            os.killpg(process.pid, signal.SIGKILL)
++            if os.name == "nt":
++                # Kill the whole tree, or the SSH process a forwarded CLI started outlives it.
++                subprocess.run(
++                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
++                    stdout=subprocess.DEVNULL,
++                    stderr=subprocess.DEVNULL,
++                )
++                if process.poll() is None:
++                    process.kill()
++            else:
++                os.killpg(process.pid, signal.SIGKILL)
+             process.communicate()
+ 
+ 
+@@ -119,10 +235,14 @@ def spawn(args):
+     """
+     import subprocess  # noqa: PLC0415 - as in cli(): only running a command needs it.
+ 
+-    subprocess.Popen(
+-        args,
+-        stdin=subprocess.DEVNULL,
+-        stdout=subprocess.DEVNULL,
+-        stderr=subprocess.DEVNULL,
+-        start_new_session=True,
+-    )
++    options = {
++        "stdin": subprocess.DEVNULL,
++        "stdout": subprocess.DEVNULL,
++        "stderr": subprocess.DEVNULL,
++    }
++    if os.name == "nt":
++        # A new process group keeps it independent; no console window should flash.
++        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
++    else:
++        options["start_new_session"] = True
++    subprocess.Popen(args, **options)
+diff --git a/herdscope/history.py b/herdscope/history.py
+index b7f7520..849825d 100644
+--- a/herdscope/history.py
++++ b/herdscope/history.py
+@@ -1,12 +1,13 @@
+ """What Herdscope remembers between openings: pane visits, for ranking, and when statuses began.
+ 
+ Visits live in SQLite and decay with a half-life, so panes you use often and lately rank
+-higher. Status times come from scripts/record-status.sh, which keeps a file per agent.
++higher. Status times come from the record-status hook, which keeps a file per agent.
+ """
+ 
+ import json
+ import math
+ import os
++import re
+ import sqlite3
+ import time
+ from contextlib import contextmanager, suppress
+@@ -75,11 +76,16 @@ def visits():
+ 
+ 
+ def status_dir():
+-    """Where record-status.sh keeps a file per local pane: its agent's status, written when that began.
++    """Where the record-status hook keeps a file per local pane: its agent's status, written when it began.
+ 
+     Plugin state is shared by every Herdr session, so the folder is named after this one's socket.
+     """
+-    return herdr.STATE / "status" / herdr.SOCKET.lstrip("/")
++    return herdr.STATE / "status" / herdr.socket_id()
++
++
++def pane_filename(pane_id):
++    """A pane id that can name a file on this platform; Windows reserves the colon."""
++    return pane_id.replace(":", "-") if os.name == "nt" else pane_id
+ 
+ 
+ def started():
+@@ -91,7 +97,7 @@ def started():
+ 
+ 
+ def statuses(entries):
+-    """{key: (status, since)} for the local agents in `entries`, as record-status.sh recorded them.
++    """{key: (status, since)} for the local agents in `entries`, as the record-status hook recorded them.
+ 
+     A file from before Herdr restarted is ignored: its pane ID may name another pane now.
+     """
+@@ -99,7 +105,7 @@ def statuses(entries):
+     for entry in entries:
+         if entry["kind"] == "agent":
+             try:  # Plain system calls: this runs for every agent.
+-                fd = os.open(folder / entry["pane_id"], os.O_RDONLY)
++                fd = os.open(folder / pane_filename(entry["pane_id"]), os.O_RDONLY)
+                 try:
+                     status, since = os.read(fd, 64).decode().strip(), os.fstat(fd).st_mtime
+                 finally:
+@@ -138,7 +144,7 @@ def prune(snapshot, before):
+ 
+     Agents come and go all day; without this the folder would gain a file for every one.
+     """
+-    live, since_start = {pane["pane_id"] for pane in snapshot.get("panes", [])}, started()
++    live, since_start = {pane_filename(pane["pane_id"]) for pane in snapshot.get("panes", [])}, started()
+     try:
+         files = list(os.scandir(status_dir()))
+     except OSError:
+@@ -150,11 +156,40 @@ def prune(snapshot, before):
+                 os.unlink(file.path)
+ 
+ 
++# The pane.agent_status_changed hook (the Windows counterpart of scripts/record-status.sh) ----
++
++
++STATUSES = {"idle", "working", "blocked", "done", "unknown"}
++
++
++def record_status():
++    """Remember when an agent entered its current status, for "blocked 2m"."""
++    event = json.loads(os.environ.get("HERDR_PLUGIN_EVENT_JSON") or "{}")
++    payload = event.get("data", event)
++    pane = payload.get("pane_id")
++    if not pane and isinstance(payload.get("pane"), dict):
++        pane = payload["pane"].get("pane_id")
++    status = payload.get("agent_status")
++    if status not in STATUSES or not isinstance(pane, str) or not re.fullmatch(r"[A-Za-z0-9:_-]+", pane):
++        return
++    folder = status_dir()
++    file = folder / pane_filename(pane)
++    try:
++        old = file.read_text(encoding="utf-8").strip()
++        socket = Path(herdr.SOCKET)
++        if old == status and (not socket.exists() or file.stat().st_mtime > socket.stat().st_mtime):
++            return
++    except OSError:
++        pass
++    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
++    file.write_text(status + "\n", encoding="utf-8")
++
++
+ # The pane.focused hook ---------------------------------------------------------------------
+ 
+ 
+ def record_visit():
+-    """Count the visit Herdr reported, and now and then tidy record-status.sh's files.
++    """Count the visit Herdr reported, and now and then tidy the record-status hook's files.
+ 
+     Focus changes come at a person's pace, unlike status changes, so this hook can afford
+     Python. Tidying needs a snapshot of every pane, so it waits PRUNE_EVERY between runs.
+diff --git a/herdscope/inventory.py b/herdscope/inventory.py
+index 9c2b47c..40787de 100644
+--- a/herdscope/inventory.py
++++ b/herdscope/inventory.py
+@@ -18,8 +18,9 @@ from pathlib import Path
+ 
+ from herdscope import herdr, history
+ 
+-# The pane the popup was opened from; scripts/open.sh passes it on.
+-ORIGIN = os.environ.get("HERDSCOPE_PANE")
++# The pane the popup was opened from; the open action passes it on, and Herdr's popup
++# context names it anyway when an older copy of that action is still bound.
++ORIGIN = os.environ.get("HERDSCOPE_PANE") or herdr.context().get("focused_pane_id")
+ # Forwarded commands at once. Each is a herdr process and an SSH session, so hundreds of
+ # machines must not mean hundreds of them, or threads, or open files.
+ MACHINE_WORKERS = 16
+@@ -44,12 +45,26 @@ SECTION = {"agent": 0, "terminal": 1, "error": 2}
+ def display_path(entry):
+     """The entry's folder, with the home folder as ~ for local panes."""
+     path = entry.get("cwd", "")
++    if entry.get("machine_id"):
++        return path
+     home = str(Path.home())
+-    if not entry.get("machine_id") and (path == home or path.startswith(home + "/")):
+-        path = "~" + path[len(home) :]
++    if os.name == "nt":
++        # Herdr reports Windows paths with either separator; compare them normalized.
++        local, base = os.path.normcase(path), os.path.normcase(home)
++        if local == base or local.startswith(base + "\\"):
++            return "~" + path[len(home) :].replace("\\", "/")
++    elif path == home or path.startswith(home + "/"):
++        return "~" + path[len(home) :]
+     return path
+ 
+ 
++def path_title(title):
++    """Whether a shell title looks like a folder rather than a task."""
++    if title.startswith(("~", "/", "\\")):
++        return True
++    return os.name == "nt" and len(title) > 2 and title[1] == ":" and title[2] in "\\/"
++
++
+ def labels(entry):
+     """(label, detail) for a pane: the task for agents, the command and directory for terminals."""
+     title = entry.get("title", "")
+@@ -57,10 +72,11 @@ def labels(entry):
+         title = re.sub(r"^OC \| ", "", title)
+         return title or entry["agent"].title(), ""
+     path = display_path(entry)
+-    if not title or title.startswith(("~", "/")):
++    if not title or path_title(title):
+         # Shells title themselves with an abbreviated cwd; show the real one.
+         return path or "shell", ""
+-    return re.split(r"\s+(?:~/|~$|/)", title, maxsplit=1)[0], path
++    separators = r"[\\/]" if os.name == "nt" else "/"
++    return re.split(rf"\s+(?:~/|~$|{separators})", title, maxsplit=1)[0], path
+ 
+ 
+ def entries(snapshot, machine=None, origin=None):
+@@ -212,7 +228,7 @@ def load_machines():
+     """{machine: {"at": when, "entries": panes, "failed": when}} as the picker last saw them;
+     "failed" is there if it couldn't be reached since."""
+     try:
+-        return json.loads((herdr.STATE / "machines.json").read_text())
++        return json.loads((herdr.STATE / "machines.json").read_text(encoding="utf-8"))
+     except (OSError, ValueError):
+         return {}
+ 
+@@ -220,7 +236,7 @@ def load_machines():
+ def save_machines(machines):
+     folder = herdr.state()
+     temporary = folder / f"machines.json.{os.getpid()}"
+-    temporary.write_text(json.dumps(machines, separators=(",", ":")))
++    temporary.write_text(json.dumps(machines, separators=(",", ":")), encoding="utf-8")
+     os.replace(temporary, folder / "machines.json")  # Another picker may be reading it.
+ 
+ 
+diff --git a/herdscope/terminal.py b/herdscope/terminal.py
+index d276dff..7fea3ac 100644
+--- a/herdscope/terminal.py
++++ b/herdscope/terminal.py
+@@ -6,14 +6,16 @@ import re
+ import select
+ import signal
+ import sys
+-import termios
+ import threading
+ import time
+-import tty
+ import unicodedata
+ from collections import namedtuple
+ from functools import lru_cache
+ 
++if os.name != "nt":
++    import termios
++    import tty
++
+ from herdscope.herdr import printable
+ 
+ # A cell's look. Colors are "#rrggbb", a palette index, or None for the terminal's default.
+@@ -402,7 +404,9 @@ def parse_input(buffer, final=False):
+     return None, 1
+ 
+ 
+-class Terminal(Canvas):
++class PosixTerminal(Canvas):
++    """The terminal on Linux and macOS: raw tty modes, selectable input and SIGWINCH."""
++
+     def __init__(self, stdin=None, stdout=None):
+         self.input = (stdin or sys.stdin).fileno()
+         self.output = (stdout or sys.stdout).fileno()
+@@ -553,3 +557,9 @@ class Terminal(Canvas):
+             if event:
+                 return event
+         return None
++
++
++if os.name == "nt":
++    from herdscope.terminal_windows import WindowsTerminal as Terminal
++else:
++    Terminal = PosixTerminal
+diff --git a/herdscope/terminal_windows.py b/herdscope/terminal_windows.py
+new file mode 100644
+index 0000000..117efc3
+--- /dev/null
++++ b/herdscope/terminal_windows.py
+@@ -0,0 +1,206 @@
++"""The Windows console backend: ConPTY input/output, a waitable handle and a wake event.
++
++Windows consoles have no termios, no selectable stdin and no SIGWINCH. Herdr runs plugin
++panes in a ConPTY, so enabling virtual-terminal input makes the console hand us the same
++escape sequences the parser already reads on Unix, while a manual-reset event stands in for
++the wake pipe. Resizes are noticed when the next frame asks for the size.
++"""
++
++import ctypes
++import msvcrt
++import os
++import sys
++import threading
++from ctypes import wintypes
++
++from herdscope.terminal import Canvas, PosixTerminal
++
++kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
++
++GetConsoleMode = kernel32.GetConsoleMode
++GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
++GetConsoleMode.restype = wintypes.BOOL
++
++SetConsoleMode = kernel32.SetConsoleMode
++SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
++SetConsoleMode.restype = wintypes.BOOL
++
++ReadConsoleW = kernel32.ReadConsoleW
++ReadConsoleW.argtypes = [
++    wintypes.HANDLE,
++    wintypes.LPVOID,
++    wintypes.DWORD,
++    ctypes.POINTER(wintypes.DWORD),
++    wintypes.LPVOID,
++]
++ReadConsoleW.restype = wintypes.BOOL
++
++WaitForMultipleObjects = kernel32.WaitForMultipleObjects
++WaitForMultipleObjects.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL, wintypes.DWORD]
++WaitForMultipleObjects.restype = wintypes.DWORD
++
++CreateEventW = kernel32.CreateEventW
++CreateEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
++CreateEventW.restype = wintypes.HANDLE
++
++SetEvent = kernel32.SetEvent
++SetEvent.argtypes = [wintypes.HANDLE]
++SetEvent.restype = wintypes.BOOL
++
++CloseHandle = kernel32.CloseHandle
++CloseHandle.argtypes = [wintypes.HANDLE]
++CloseHandle.restype = wintypes.BOOL
++
++WAIT_OBJECT_0 = 0
++WAIT_TIMEOUT = 0x00000102
++INFINITE = 0xFFFFFFFF
++ERROR_INVALID_HANDLE = 6
++
++ENABLE_PROCESSED_INPUT = 0x0001
++ENABLE_LINE_INPUT = 0x0002
++ENABLE_ECHO_INPUT = 0x0004
++ENABLE_MOUSE_INPUT = 0x0010
++ENABLE_QUICK_EDIT_MODE = 0x0040
++ENABLE_EXTENDED_FLAGS = 0x0080
++ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200
++ENABLE_PROCESSED_OUTPUT = 0x0001
++ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
++
++# Alternate screen, bracketed paste, no autowrap, SGR mouse, bar cursor.
++ENTER = "\x1b[?1049h\x1b[?2004h\x1b[?7l\x1b[?1000h\x1b[?1006h\x1b[6 q\x1b[2J"
++LEAVE = "\x1b[0m\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"
++
++
++def console_mode(handle):
++    value = wintypes.DWORD()
++    if not GetConsoleMode(handle, ctypes.byref(value)):
++        raise OSError(ctypes.get_last_error(), "GetConsoleMode")
++    return value.value
++
++
++def set_console_mode(handle, value):
++    if not SetConsoleMode(handle, value):
++        raise OSError(ctypes.get_last_error(), "SetConsoleMode")
++
++
++def terminal_size(fd):
++    try:
++        size = os.get_terminal_size(fd)
++    except OSError:
++        return 24, 80
++    return size.lines, size.columns
++
++
++class WindowsTerminal(PosixTerminal):
++    def __init__(self, stdin=None, stdout=None):
++        self.input_stream = stdin or sys.stdin
++        self.output_stream = stdout or sys.stdout
++        self.input = self.input_stream.fileno()
++        self.output = self.output_stream.fileno()
++        try:
++            self.in_handle = wintypes.HANDLE(msvcrt.get_osfhandle(self.input))
++            self.out_handle = wintypes.HANDLE(msvcrt.get_osfhandle(self.output))
++        except OSError as error:
++            raise RuntimeError("Herdscope needs a Windows console") from error
++        self.pending = ""
++        self.previous = []
++        self.drawn_cursor = None
++        self.incomplete = None
++        self.waker = None
++        self.waking = threading.Lock()
++        self.saved_input = self.saved_output = None
++        Canvas.__init__(self, *terminal_size(self.output))
++
++    def __enter__(self):
++        try:
++            self.saved_input = console_mode(self.in_handle)
++            self.saved_output = console_mode(self.out_handle)
++            quiet = ~(
++                ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_QUICK_EDIT_MODE
++            )
++            set_console_mode(
++                self.in_handle,
++                (self.saved_input & quiet)
++                | ENABLE_EXTENDED_FLAGS
++                | ENABLE_MOUSE_INPUT
++                | ENABLE_VIRTUAL_TERMINAL_INPUT,
++            )
++            set_console_mode(
++                self.out_handle,
++                self.saved_output | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING,
++            )
++            self.waker = CreateEventW(None, False, False, None)
++            if not self.waker:
++                raise OSError(ctypes.get_last_error(), "CreateEvent")
++            self.write(ENTER)
++        except BaseException:
++            self.restore()
++            raise
++        return self
++
++    def __exit__(self, *exc):
++        try:
++            self.write(LEAVE)
++        finally:
++            self.restore()
++
++    def restore(self):
++        with self.waking:
++            if self.waker:
++                CloseHandle(self.waker)
++                self.waker = None
++        for handle, mode in ((self.in_handle, self.saved_input), (self.out_handle, self.saved_output)):
++            if mode is not None:
++                try:
++                    set_console_mode(handle, mode)
++                except OSError:
++                    pass  # The console may be gone; there is nothing left to restore.
++
++    def wake(self):
++        """Make a pending read() return now, from any thread, so the caller redraws."""
++        with self.waking:
++            if self.waker:
++                SetEvent(self.waker)
++
++    def write(self, text):
++        if not text:
++            return
++        self.output_stream.write(text)
++        self.output_stream.flush()
++
++    def getmaxyx(self):
++        size = terminal_size(self.output)
++        if (self.height, self.width) != size:
++            self.height, self.width = size
++            self.previous = []
++        return self.height, self.width
++
++    def read(self, timeout, wakeable=True):
++        """Wait up to `timeout` for input; True if some arrived. A wake() ends the wait early."""
++        handles = (self.in_handle, self.waker) if wakeable and self.waker else (self.in_handle,)
++        # timeout is in seconds; round up so a sub-millisecond wait still sleeps once.
++        milliseconds = INFINITE if timeout is None else max(0, min(INFINITE - 1, int(timeout * 1000 + 0.999)))
++        array = (wintypes.HANDLE * len(handles))(*handles)
++        result = WaitForMultipleObjects(len(handles), array, False, milliseconds)
++        if result == WAIT_TIMEOUT:
++            return False
++        index = result - WAIT_OBJECT_0
++        if index == len(handles):
++            raise OSError(ctypes.get_last_error(), "WaitForMultipleObjects")
++        if index == 1:
++            return False  # The auto-reset wake event; there is no input.
++        chunk = self.read_console()
++        if not chunk:
++            raise EOFError
++        self.pending += chunk
++        return True
++
++    def read_console(self):
++        buffer = ctypes.create_unicode_buffer(8192)
++        read = wintypes.DWORD()
++        if not ReadConsoleW(self.in_handle, buffer, len(buffer), ctypes.byref(read), None):
++            error = ctypes.get_last_error()
++            if error == ERROR_INVALID_HANDLE:
++                raise EOFError
++            raise OSError(error, "ReadConsoleW")
++        return buffer[: read.value]
+diff --git a/herdscope/theme.py b/herdscope/theme.py
+index bc2bc1d..5e40a12 100644
+--- a/herdscope/theme.py
++++ b/herdscope/theme.py
+@@ -8,6 +8,7 @@ terminal default, or "dim" for the terminal's text, dimmed. Overrides use Herdr'
+ import os
+ import re
+ import subprocess
++import sys
+ import tomllib
+ from pathlib import Path
+ 
+@@ -143,11 +144,15 @@ def dark_appearance(terminal=None):
+     if terminal:
+         red, green, blue = (int(terminal[1][i : i + 2], 16) for i in (1, 3, 5))
+         return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 128
+-    if os.uname().sysname != "Darwin":
++    if sys.platform != "darwin":
+         return True
+     try:
+         result = subprocess.run(
+-            ["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True, timeout=1
++            ["defaults", "read", "-g", "AppleInterfaceStyle"],
++            capture_output=True,
++            text=True,
++            encoding="utf-8",
++            timeout=1,
+         )
+     except (OSError, subprocess.SubprocessError):
+         return True
+@@ -156,12 +161,13 @@ def dark_appearance(terminal=None):
+ 
+ def config():
+     """Herdr's config, found the way Herdr finds it."""
+-    path = Path(
+-        os.environ.get("HERDR_CONFIG_PATH")
+-        or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "herdr/config.toml"
+-    )
++    if os.name == "nt":
++        folder = Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming")
++    else:
++        folder = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
++    path = Path(os.environ.get("HERDR_CONFIG_PATH") or folder / "herdr/config.toml")
+     try:
+-        return tomllib.loads(path.read_text())
++        return tomllib.loads(path.read_text(encoding="utf-8"))
+     except (OSError, ValueError):
+         return {}
+ 
+diff --git a/scripts/open.sh b/scripts/open.sh
+deleted file mode 100755
+index 6f65c2f..0000000
+--- a/scripts/open.sh
++++ /dev/null
+@@ -1,17 +0,0 @@
+-#!/bin/sh
+-# The "open" action: opens Herdscope's popup, passing on the pane it was opened from.
+-#
+-# It is sh so a key press costs one herdr call, not a Python start. Pressing the key again
+-# while the popup is open is not an error.
+-
+-plugin=${HERDR_PLUGIN_ID:-emanuel2718.herdscope}
+-
+-out=$("${HERDR_BIN_PATH:-herdr}" plugin pane open --plugin "$plugin" --entrypoint picker \
+-  --env "HERDSCOPE_PANE=${HERDR_PANE_ID:-}" 2>&1) && exit 0
+-
+-case $out in
+-  *"already open"*) exit 0 ;;
+-esac
+-
+-printf '%s\n' "$out" >&2
+-exit 1
+diff --git a/tests/test_app.py b/tests/test_app.py
+index b253a3a..8546a6c 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -2,11 +2,9 @@
+ 
+ import json
+ import os
+-import pty
+ import select
+ import signal
+ import tempfile
+-import termios
+ import threading
+ import time
+ import unittest
+@@ -14,6 +12,12 @@ from pathlib import Path
+ from types import SimpleNamespace
+ from unittest.mock import patch
+ 
++try:
++    import pty
++    import termios
++except ImportError:
++    raise unittest.SkipTest("the picker tests need POSIX ptys") from None
++
+ from herdscope import app, herdr, inventory, render, theme
+ from herdscope.terminal import Canvas, Style
+ from herdscope.view import View
+diff --git a/tests/test_commands.py b/tests/test_commands.py
+index 34d532d..b0eb315 100644
+--- a/tests/test_commands.py
++++ b/tests/test_commands.py
+@@ -3,6 +3,7 @@
+ import os
+ import shutil
+ import subprocess
++import sys
+ import tempfile
+ import unittest
+ from pathlib import Path
+@@ -90,15 +91,20 @@ class CommandTests(unittest.TestCase):
+     def test_spawned_commands_outlive_the_popup_without_its_terminal(self):
+         with patch("subprocess.Popen") as popen:
+             herdr.spawn(["herdr", "plugin", "action", "invoke", "x"])
+-        self.assertTrue(popen.call_args.kwargs["start_new_session"], "closing the popup doesn't stop it")
+-        self.assertEqual(popen.call_args.kwargs["stdin"], subprocess.DEVNULL, "the popup's terminal is gone")
++        options = popen.call_args.kwargs
++        if os.name == "nt":
++            self.assertTrue(options["creationflags"] & subprocess.CREATE_NEW_PROCESS_GROUP)
++        else:
++            self.assertTrue(options["start_new_session"], "closing the popup doesn't stop it")
++        self.assertEqual(options["stdin"], subprocess.DEVNULL, "the popup's terminal is gone")
+ 
+     def test_agents_are_offered_only_when_installed(self):
+         folder = Path(tempfile.mkdtemp())
+         self.addCleanup(shutil.rmtree, folder)
+-        (folder / "claude").write_text("#!/bin/sh\n")
+-        (folder / "claude").chmod(0o755)
+-        (folder / "codex").write_text("not executable")
++        program = "claude.cmd" if os.name == "nt" else "claude"
++        (folder / program).write_text("#!/bin/sh\n" if os.name != "nt" else "@echo off\n")
++        (folder / program).chmod(0o755)
++        (folder / ("codex.txt" if os.name == "nt" else "codex")).write_text("not executable")
+         (folder / "gemini").mkdir()
+         with patch.dict(os.environ, {"PATH": f"/nonexistent{os.pathsep}{folder}"}):
+             self.assertTrue(commands.installed("claude"))
+@@ -107,22 +113,29 @@ class CommandTests(unittest.TestCase):
+             self.assertFalse(commands.installed("opencode"))
+ 
+     def test_agent_start_retries_then_reports_a_failure(self):
+-        fake = Path(tempfile.mkdtemp()) / "herdr"
++        fake = Path(tempfile.mkdtemp()) / ("herdr.cmd" if os.name == "nt" else "herdr")
+         self.addCleanup(shutil.rmtree, fake.parent)
+-        fake.write_text(f'#!/bin/sh\necho "$*" >> {fake}.calls\ncase $1 in agent) exit 1;; esac\n')
+-        fake.chmod(0o755)
+-        subprocess.run(["sh", "-c", commands.START, str(fake), "claude-w1-p9", "claude", "w1:p9"], check=True)
+-        calls = Path(f"{fake}.calls").read_text().splitlines()
++        if os.name == "nt":
++            fake.write_text(
++                f'@echo off\r\necho %* >> "{fake}.calls"\r\nif "%1"=="agent" exit /b 1\r\nexit /b 0\r\n'
++            )
++        else:
++            fake.write_text(f'#!/bin/sh\necho "$*" >> {fake}.calls\ncase $1 in agent) exit 1;; esac\n')
++            fake.chmod(0o755)
++        subprocess.run([sys.executable, "-c", commands.START, str(fake), "claude-w1-p9", "claude", "w1:p9"], check=True)
++        calls = [line.rstrip() for line in Path(f"{fake}.calls").read_text(encoding="utf-8").splitlines()]
+         self.assertEqual(calls[:2], ["agent start claude-w1-p9 --kind claude --pane w1:p9"] * 2)
+-        self.assertEqual(calls[2], "notification show Herdscope --body Couldn't start claude in the new tab")
++        body = '"Couldn\'t start claude in the new tab"' if os.name == "nt" else "Couldn't start claude in the new tab"
++        self.assertEqual(calls[2], f"notification show Herdscope --body {body}")
+ 
+     def test_other_plugins_run_after_the_popup_and_wording_fits(self):
+         found = catalog(actions=[{"plugin_id": "someone.notes", "action_id": "jot", "title": "Jot"}])
+         with patch.object(herdr, "spawn") as spawn:
+             found["plugin:someone.notes:jot"]["run"](None)
+-        self.assertEqual(spawn.call_args.args[0][:2], ["sh", "-c"])
+-        self.assertIn("sleep", spawn.call_args.args[0][2], "after the popup closes, so its own popup can open")
+-        self.assertEqual(spawn.call_args.args[0][-4:], ["plugin", "action", "invoke", "someone.notes.jot"])
++        command = spawn.call_args.args[0]
++        self.assertEqual(command[:2], [sys.executable, "-c"])
++        self.assertIn("time.sleep", command[2], "after the popup closes, so its own popup can open")
++        self.assertEqual(command[-4:], ["plugin", "action", "invoke", "someone.notes.jot"])
+         self.assertEqual(found["close_workspace"]["confirm"], "Close workspace Project Alpha? Its 5 panes stop.")
+         self.assertEqual(found["rename_pane"]["ask"], "~/projects/alpha", "the input starts from the current name")
+         self.assertIsNone(found["rename_tab"]["blank"], "a tab needs a name")
+diff --git a/tests/test_history.py b/tests/test_history.py
+index 6ee2219..861433c 100644
+--- a/tests/test_history.py
++++ b/tests/test_history.py
+@@ -3,6 +3,7 @@
+ import json
+ import os
+ import subprocess
++import sys
+ from pathlib import Path
+ from unittest.mock import patch
+ 
+@@ -10,6 +11,16 @@ from herdscope import herdr, history, inventory
+ from tests.support import ROOT, StateTestCase, snapshot
+ 
+ 
++def status_hook(env):
++    """Run the status hook the way the manifest does on this platform."""
++    command = (
++        [sys.executable, "-m", "herdscope", "record-status"]
++        if os.name == "nt"
++        else ["sh", "scripts/record-status.sh"]
++    )
++    subprocess.run(command, check=True, cwd=ROOT, env=env)
++
++
+ class HistoryTests(StateTestCase):
+     def test_frecency_persists_decays_and_deduplicates_hook(self):
+         history.record("pane", now=100)
+@@ -25,12 +36,14 @@ class HistoryTests(StateTestCase):
+         herdr.STATE.chmod(0o755)  # As an earlier version left it.
+         history.record("key", 1)
+         inventory.save_machines({"m": {"at": 1, "entries": []}})
+-        self.assertEqual(herdr.STATE.stat().st_mode & 0o777, 0o700)
++        if os.name != "nt":  # Windows ACLs do not map to POSIX mode bits.
++            self.assertEqual(herdr.STATE.stat().st_mode & 0o777, 0o700)
+         fresh = herdr.STATE / "fresh"  # The status hook may be the first to write anything.
+         event = json.dumps({"pane_id": "w1:p0", "agent_status": "idle"}, separators=(",", ":"))
+         env = {**os.environ, "HERDR_PLUGIN_STATE_DIR": str(fresh), "HERDR_PLUGIN_EVENT_JSON": event}
+-        subprocess.run(["sh", "scripts/record-status.sh"], check=True, cwd=ROOT, env=env)
+-        self.assertEqual(fresh.stat().st_mode & 0o777, 0o700)
++        status_hook(env)
++        if os.name != "nt":
++            self.assertEqual(fresh.stat().st_mode & 0o777, 0o700)
+ 
+     def test_old_history_is_forgotten(self):
+         history.record("old", now=100)
+@@ -41,7 +54,7 @@ class HistoryTests(StateTestCase):
+         data, folder = snapshot(), history.status_dir()
+         folder.mkdir(parents=True)
+         for name in ("w1:p0", "w9:p1"):  # A live agent's file and a closed one's
+-            (folder / name).write_text("idle\n")
++            (folder / history.pane_filename(name)).write_text("idle\n", encoding="utf-8")
+         panes = {pane["pane_id"]: pane for pane in data["panes"]}
+ 
+         def rpc(method, params=None):
+@@ -59,13 +72,13 @@ class HistoryTests(StateTestCase):
+             ):
+                 history.record_visit()
+         self.assertEqual(list(history.visits()), [history.pane_key(history.local_scope(), data["panes"][0])])
+-        self.assertEqual(os.listdir(folder), ["w1:p0"])
++        self.assertEqual(os.listdir(folder), [history.pane_filename("w1:p0")])
+         self.assertNotIn(
+             "session.snapshot", [c.args[0] for c in calls.call_args_list], "tidying waits PRUNE_EVERY between runs"
+         )
+ 
+     def test_status_hook_records_when_each_status_began(self):
+-        items, path = inventory.entries(snapshot()), history.status_dir() / "w1:p0"
++        items, path = inventory.entries(snapshot()), history.status_dir() / history.pane_filename("w1:p0")
+         key = items[0]["key"]
+ 
+         def hook(status, pane="w1:p0", at=None):
+@@ -77,16 +90,13 @@ class HistoryTests(StateTestCase):
+                 },
+                 separators=(",", ":"),
+             )
+-            subprocess.run(
+-                ["sh", "scripts/record-status.sh"],
+-                check=True,
+-                cwd=ROOT,
+-                env={
++            status_hook(
++                {
+                     **os.environ,
+                     "HERDR_PLUGIN_STATE_DIR": str(herdr.STATE),
+                     "HERDR_SOCKET_PATH": herdr.SOCKET,
+                     "HERDR_PLUGIN_EVENT_JSON": event,
+-                },
++                }
+             )
+             if at:
+                 os.utime(path, (at, at))
+@@ -98,7 +108,7 @@ class HistoryTests(StateTestCase):
+         hook("done", pane="../w1:p0")  # Pane IDs name files, so odd ones are ignored.
+         hook("bogus")
+         self.assertEqual(history.statuses(items), {key: ("blocked", 200)})
+-        self.assertEqual(os.listdir(history.status_dir()), ["w1:p0"])
++        self.assertEqual(os.listdir(history.status_dir()), [history.pane_filename("w1:p0")])
+         self.assertEqual(history.visits(), {}, "a status change is not a visit")
+         Path(herdr.SOCKET).touch()  # Herdr restarted, so pane IDs may name other panes now.
+         self.assertEqual(history.statuses(items), {})
+diff --git a/tests/test_inventory.py b/tests/test_inventory.py
+index 0678438..079bdcc 100644
+--- a/tests/test_inventory.py
++++ b/tests/test_inventory.py
+@@ -2,6 +2,7 @@
+ 
+ import copy
+ import json
++import os
+ import threading
+ import time
+ from pathlib import Path
+@@ -285,9 +286,12 @@ class InventoryTests(StateTestCase):
+ 
+ class HerdrTests(StateTestCase):
+     def test_cli_errors_show_herdr_s_message(self):
+-        fake = Path(self.temp.name) / "herdr"
++        fake = Path(self.temp.name) / ("herdr.cmd" if os.name == "nt" else "herdr")
+         error = json.dumps({"error": {"code": "machine_unreachable", "message": "box is offline"}})
+-        fake.write_text(f"#!/bin/sh\necho '{error}' >&2\nexit 1\n")
+-        fake.chmod(0o755)
++        if os.name == "nt":
++            fake.write_text(f"@echo off\r\necho {error} 1>&2\r\nexit /b 1\r\n")
++        else:
++            fake.write_text(f"#!/bin/sh\necho '{error}' >&2\nexit 1\n")
++            fake.chmod(0o755)
+         with patch.object(herdr, "HERDR", str(fake)), self.assertRaisesRegex(RuntimeError, "^box is offline$"):
+             herdr.cli(["api", "snapshot"])
+diff --git a/tests/test_plugin.py b/tests/test_plugin.py
+index fbd2a65..cb83a6e 100644
+--- a/tests/test_plugin.py
++++ b/tests/test_plugin.py
+@@ -1,13 +1,12 @@
+-"""The plugin as Herdr sees it: the manifest and the shell scripts it runs."""
++"""The plugin as Herdr sees it: the manifest and the commands it runs."""
+ 
+ import os
+ import re
+-import subprocess
+ import tomllib
+ import unittest
+-from pathlib import Path
++from unittest.mock import patch
+ 
+-from herdscope import __main__
++from herdscope import __main__, herdr
+ from tests.support import ROOT, StateTestCase
+ 
+ SEMVER = r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$"
+@@ -17,32 +16,28 @@ EVENTS = {"pane.focused", "pane.agent_status_changed"}
+ 
+ class ScriptTests(StateTestCase):
+     def test_open_action_asks_herdr_and_tolerates_a_second_press(self):
+-        fake = Path(self.temp.name) / "herdr"
+-        for reply, code, expected in (
+-            ("{}", 0, 0),
+-            ('{"error":{"message":"a popup pane is already open"}}', 1, 0),
+-            ('{"error":{"message":"plugin not found"}}', 1, 1),
++        with (
++            patch.dict(os.environ, {"HERDR_PANE_ID": "w1:p1"}),
++            patch.object(herdr, "cli") as cli,
+         ):
+-            # Like Herdr's CLI: errors go to stderr.
+-            fake.write_text(f"#!/bin/sh\necho \"$*\" > {fake}.args\necho '{reply}' >&{2 if code else 1}\nexit {code}\n")
+-            fake.chmod(0o755)
+-            result = subprocess.run(
+-                ["sh", "scripts/open.sh"],
+-                env={**os.environ, "HERDR_BIN_PATH": str(fake)},
+-                capture_output=True,
+-                text=True,
+-                cwd=ROOT,
+-            )
+-            self.assertEqual(result.returncode, expected, reply)
+-            self.assertEqual(Path(f"{fake}.args").read_text().split()[:3], ["plugin", "pane", "open"])
+-        self.assertIn("plugin not found", result.stderr)
++            herdr.open_picker()
++        command = cli.call_args.args[0]
++        self.assertEqual(command[:3], ["plugin", "pane", "open"])
++        self.assertIn("HERDSCOPE_PANE=w1:p1", command)
++        with patch.object(herdr, "cli", side_effect=RuntimeError("a popup pane is already open")):
++            herdr.open_picker()  # Not an error.
++        with (
++            patch.object(herdr, "cli", side_effect=RuntimeError("plugin not found")),
++            self.assertRaisesRegex(RuntimeError, "plugin not found"),
++        ):
++            herdr.open_picker()
+ 
+ 
+ class ManifestTests(unittest.TestCase):
+     """What Herdr checks when it installs the plugin, and the marketplace when it lists it."""
+ 
+     def setUp(self):
+-        self.manifest = tomllib.loads((ROOT / "herdr-plugin.toml").read_text())
++        self.manifest = tomllib.loads((ROOT / "herdr-plugin.toml").read_text(encoding="utf-8"))
+ 
+     def test_metadata_is_complete_and_well_formed(self):
+         manifest = self.manifest
+@@ -70,11 +65,12 @@ class ManifestTests(unittest.TestCase):
+ 
+     def test_the_plugin_id_is_the_same_everywhere(self):
+         plugin = self.manifest["id"]
+-        self.assertIn(f'"HERDR_PLUGIN_ID", "{plugin}"', (ROOT / "herdscope/herdr.py").read_text())
+-        self.assertIn(f"plugin=${{HERDR_PLUGIN_ID:-{plugin}}}", (ROOT / "scripts/open.sh").read_text())
+-        self.assertIn(f'command = "{plugin}.open"', (ROOT / "README.md").read_text(), "the key binding to copy")
++        self.assertIn(f'"HERDR_PLUGIN_ID", "{plugin}"', (ROOT / "herdscope/herdr.py").read_text(encoding="utf-8"))
++        self.assertIn(
++            f'command = "{plugin}.open"', (ROOT / "README.md").read_text(encoding="utf-8"), "the key binding to copy"
++        )
+ 
+     def test_the_changelog_describes_this_version(self):
+-        changelog = (ROOT / "CHANGELOG.md").read_text()
++        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+         released = re.findall(r"^## \[(\d[^\]]*)\]", changelog, re.MULTILINE)
+         self.assertEqual(released[0], self.manifest["version"], "the newest release in CHANGELOG.md")
+diff --git a/tests/test_terminal.py b/tests/test_terminal.py
+index c11215c..5618b1d 100644
+--- a/tests/test_terminal.py
++++ b/tests/test_terminal.py
+@@ -1,14 +1,18 @@
+ """The terminal canvas: input decoding, ANSI previews, and minimal redraws."""
+ 
+ import os
+-import pty
+ import signal
+-import termios
+ import threading
+ import time
+-import tty
+ import unittest
+ 
++try:
++    import pty
++    import termios
++    import tty
++except ImportError:
++    raise unittest.SkipTest("the terminal tests need POSIX ptys") from None
++
+ from herdscope import render, theme
+ from herdscope.terminal import Canvas, Style, Terminal, parse_ansi, parse_input, rgb, sgr
+ 
+diff --git a/tests/test_theme.py b/tests/test_theme.py
+index 611b421..e9322d8 100644
+--- a/tests/test_theme.py
++++ b/tests/test_theme.py
+@@ -74,5 +74,8 @@ class ThemeTests(unittest.TestCase):
+         self.addCleanup(shutil.rmtree, config)
+         (config / "herdr").mkdir()
+         (config / "herdr/config.toml").write_text('[ui]\naccent = "red"\n')
+-        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config), "HERDR_CONFIG_PATH": ""}):
++        env = {"XDG_CONFIG_HOME": str(config), "HERDR_CONFIG_PATH": ""}
++        if os.name == "nt":
++            env["APPDATA"] = str(config)  # Windows Herdr reads %APPDATA%\herdr\config.toml.
++        with patch.dict(os.environ, env):
+             self.assertEqual(theme.config(), {"ui": {"accent": "red"}})
