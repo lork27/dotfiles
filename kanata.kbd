@@ -2,6 +2,8 @@
 ;; (switch ((device-history $id 1)) ...), which checks the keyboard the key
 ;; was pressed on. kanata only grabs keyboards at startup, so the
 ;; com.kanata.watch daemon (launchd/) restarts it when one is plugged in or out.
+;; On Windows the standard (winIOv2) build cannot tell keyboards apart, so every
+;; keyboard gets the default branch of each switch; the fn row is macOS-only.
 
 (defcfg
   macos-dev-names-include (
@@ -17,15 +19,22 @@
   )
 )
 
+;; definputdevices needs literal IDs (no $vars); keep these two in sync.
 (defvar
   nk65 1
   k2   2
 )
 
 (definputdevices
-  $nk65 ((name "NK65"))
-  $k2   ((name "Keychron K2"))
+  1 ((name "NK65"))
+  2 ((name "Keychron K2"))
 )
+
+;; fn is not a key name on Windows. Give it an unused code there so defsrc stays
+;; shared; nothing sends it, and fnhold below is a plain fn key on Windows.
+(deflocalkeys-win fn 255)
+(deflocalkeys-winiov2 fn 255)
+(deflocalkeys-wintercept fn 255)
 
 (defsrc
   esc
@@ -39,7 +48,6 @@
 
 (defalias
   escctrl (tap-hold-press 200 200 esc lctl)
-  fnhold (multi fn (layer-while-held fnrow))
 
   ;; Built-in keyboard and NK65
   navhold (tap-hold 200 200 spc (layer-toggle nav))
@@ -89,6 +97,15 @@
   pgdn pgup
 )
 
+(platform (win winiov2 wintercept linux)
+  (defalias fnhold fn)
+)
+
+(platform (macos)
+  (defalias fnhold (multi fn (layer-while-held fnrow)))
+)
+
+(platform (macos)
 (deflayer fnrow
   _
   brdn brup mctl sls dtn dnd prev pp next mute vold volu
@@ -97,4 +114,5 @@
   _ _ _ _ _
   _ _ _ _ _
   _ _
+)
 )

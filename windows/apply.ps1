@@ -90,6 +90,31 @@ function Install-File {
     Write-Host "wrote: $Target"
 }
 
+function Set-KanataStartup {
+    # kanata reads its config but never rewrites it, so the Startup shortcut points
+    # straight at the repo's kanata.kbd (live reload follows repo edits). Only an
+    # existing shortcut is updated; kanata itself is installed by hand.
+    $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'kanata.lnk'
+    if (-not (Test-Path -LiteralPath $link)) {
+        Write-Host "skip (not installed: $link)"
+        return
+    }
+    $arguments = '--cfg "' + (Join-Path $RepoRoot 'kanata.kbd') + '"'
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    if ($shortcut.Arguments -eq $arguments) {
+        Write-Host "up to date: $link"
+        return
+    }
+    if ($DryRun) {
+        Write-Host "would write: $link"
+        return
+    }
+    Backup-Once $link
+    $shortcut.Arguments = $arguments
+    $shortcut.Save()
+    Write-Host "wrote: $link (restart kanata to load it)"
+}
+
 function Merge-ByName {
     param([array] $Existing, [array] $Incoming)
     $list = New-Object System.Collections.ArrayList
@@ -409,6 +434,9 @@ Install-File (Join-Path $RepoRoot 'themes\windows-terminal\catalog.schemes.json'
 
 # VS Code: YoRHa local VSIX plus official extensions from themes/catalog.json.
 Install-VsCodeThemes
+
+# kanata: the shared kanata.kbd, run from the Startup folder shortcut.
+Set-KanataStartup
 
 # PowerShell profile (Windows PowerShell 5.1 path); it detects the mode itself.
 $Documents = [Environment]::GetFolderPath('MyDocuments')

@@ -238,6 +238,11 @@ The script is idempotent, stops on the first error, backs a replaced file up to
   function in the PowerShell profile)
 - VS Code theme extensions (`themes\vscode\yorha-*.vsix` and the extensions in
   `themes\catalog.json`) when the `code` CLI is available
+- the kanata Startup shortcut (`shell:startup\kanata.lnk`, when it exists) pointed at
+  this repo's `kanata.kbd` with `--cfg`. kanata never rewrites its config, so it reads
+  the tracked file directly. The standard `winIOv2` build cannot tell keyboards apart,
+  so the NK65 and K2 both get the config's default behavior there (no K2-specific
+  timing, no NK65 modifier swap), and the fn row layer is macOS-only.
 - `windows\powershell.profile.ps1` to
   `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` (the Windows PowerShell
   5.1 path, resolved from the user's Documents folder; PowerShell 7 uses
