@@ -520,7 +520,13 @@ set_default_shell() {
   fi
 
   info "Setting zsh as the default shell"
-  chsh -s "$zsh_path"
+  if [[ "${EUID}" -eq 0 ]]; then
+    chsh -s "$zsh_path" "$USER"
+  else
+    # Non-root chsh authenticates via PAM with the user's own password,
+    # which fails on accounts with a locked or empty password; sudo works.
+    run_privileged chsh -s "$zsh_path" "$USER"
+  fi
 }
 
 main() {
