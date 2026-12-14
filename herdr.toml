@@ -36,3 +36,10 @@ key = "prefix+f"
 type = "plugin_action"
 command = "emanuel2718.herdscope.open"
 description = "Herdscope"
+
+[terminal]
+# New interactive panes use this shell. Left empty, herdr honors $SHELL -- and
+# some environments (containers, remote logins) export SHELL=/bin/bash, which
+# silently drops Oh My Zsh. install.sh rewrites this path per machine, since
+# Homebrew installs zsh under /opt/homebrew or /usr/local on macOS.
+default_shell = "/usr/bin/zsh"
