@@ -389,6 +389,19 @@ install_nvm() {
 
 install_node_and_pnpm() {
   export NVM_DIR="$HOME/.nvm"
+
+  # nvm refuses to load or activate versions when ~/.npmrc sets a custom
+  # prefix or globalconfig, so strip those keys (backing up the original
+  # once) before sourcing nvm.
+  local npmrc="${HOME}/.npmrc"
+  if [[ -f "$npmrc" ]] &&
+    grep -qE '^[[:space:]]*(prefix|globalconfig)([[:space:]]|=)' "$npmrc"; then
+    info "~/.npmrc sets a prefix/globalconfig that conflicts with nvm; removing those keys"
+    cp "$npmrc" "${npmrc}.dotfiles.bak"
+    grep -vE '^[[:space:]]*(prefix|globalconfig)([[:space:]]|=)' "$npmrc" > "${npmrc}.tmp" || true
+    mv "${npmrc}.tmp" "$npmrc"
+  fi
+
   set +eu
   # shellcheck source=/dev/null
   if ! source "$NVM_DIR/nvm.sh"; then
