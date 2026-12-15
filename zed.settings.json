@@ -42,8 +42,8 @@
   "base_keymap": "VSCode",
   "theme": {
     "mode": "system",
-    "light": "Yorha",
-    "dark": "Yorha Dark"
+    "light": "Yorha Light v2",
+    "dark": "Yorha Dark v2"
   },
   "vim_mode": true,
   "ui_font_size": 18,

@@ -412,8 +412,12 @@ Install-File (Join-Path $RepoRoot 'themes\zed\everforest.json') "$env:APPDATA\Ze
 Install-File (Join-Path $RepoRoot 'themes\zed\oled.json') "$env:APPDATA\Zed\themes\oled.json" $null "$env:APPDATA\Zed"
 
 # Herdr: same tracked config as macOS/Linux; theme = "terminal" then follows
-# the Windows Terminal palette installed below.
-Install-File (Join-Path $RepoRoot 'herdr.toml') "$env:APPDATA\herdr\config.toml" $null "$env:APPDATA\herdr"
+# the Windows Terminal palette installed below. default_shell names a Unix zsh,
+# so drop it here and let herdr use its Windows default.
+Install-File (Join-Path $RepoRoot 'herdr.toml') "$env:APPDATA\herdr\config.toml" {
+    param([string] $Text)
+    $Text -replace '(?m)^default_shell[ \t]*=.*(\r?\n)?', ''
+} "$env:APPDATA\herdr"
 
 # Herdscope (the fuzzy finder bound in herdr.toml) and the Python it needs.
 Ensure-Python3

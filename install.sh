@@ -551,36 +551,6 @@ set_default_shell() {
   fi
 }
 
-configure_herdr_default_shell() {
-  # Herdr falls back to $SHELL when terminal.default_shell is empty, and some
-  # environments export SHELL=/bin/bash, silently dropping Oh My Zsh from new
-  # panes. Pin the setting to this machine's actual zsh (Homebrew uses a
-  # different prefix than apt/pacman).
-  if [[ "$IS_WSL" == true ]]; then
-    return 0
-  fi
-
-  local zsh_path config_file
-  zsh_path="$(command -v zsh || true)"
-  [[ -n "$zsh_path" ]] || die "zsh was installed but could not be found"
-
-  config_file="$SCRIPT_DIR/herdr.toml"
-  [[ -f "$config_file" ]] || die "missing source file: $config_file"
-
-  if grep -qxF "default_shell = \"${zsh_path}\"" "$config_file"; then
-    info "Herdr default shell is already set to $zsh_path"
-    return 0
-  fi
-
-  if grep -qE '^default_shell[[:space:]]*=' "$config_file"; then
-    sed -i.bak -E "s|^default_shell[[:space:]]*=.*|default_shell = \"${zsh_path}\"|" "$config_file"
-    rm -f "${config_file}.bak"
-  else
-    printf '\n[terminal]\ndefault_shell = "%s"\n' "$zsh_path" >> "$config_file"
-  fi
-  info "Set Herdr default shell to $zsh_path"
-}
-
 main() {
   detect_platform
   info "Using package manager: $PACKAGE_MANAGER"
@@ -590,7 +560,6 @@ main() {
   install_neru
   install_ghostty_terminfo
   install_herdr
-  configure_herdr_default_shell
   install_oh_my_zsh
   install_nvm
   install_node_and_pnpm

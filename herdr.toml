@@ -4,6 +4,41 @@ onboarding = false
 # The terminal's own palette carries the YoRHa colors (Ghostty on macOS/Linux,
 # Windows Terminal on Windows), so "terminal" makes Herdr's UI follow along.
 name = "terminal"
+# >>> change-theme Herdr
+auto_switch = true
+light_name = "terminal"
+dark_name = "terminal"
+[theme.custom.light]
+sidebar_bg = "#bbb89f"
+panel_bg = "#e1dec3"
+active_row_bg = "#39382f"
+selection_bg = "#49473b"
+accent = "#39382f"
+text = "#39382f"
+subtext0 = "#514d42"
+overlay0 = "#777361"
+overlay1 = "#5b574c"
+surface_dim = "#c3bea9"
+surface0 = "#49473b"
+surface1 = "#565447"
+red = "#8c3627"
+green = "#43552d"
+[theme.custom.dark]
+sidebar_bg = "#37342c"
+panel_bg = "#413d34"
+active_row_bg = "#c3bfa3"
+selection_bg = "#d1cdb7"
+accent = "#d1cdb7"
+text = "#e1dec9"
+subtext0 = "#bdb9a6"
+overlay0 = "#918b79"
+overlay1 = "#bdb9a6"
+surface_dim = "#504b40"
+surface0 = "#c3bfa3"
+surface1 = "#d1cdb7"
+red = "#ffad93"
+green = "#b7bd9a"
+# <<< change-theme Herdr
 
 [keys]
 # Ported from ~/.tmux.conf. tmux used bare h/j/k/l/x/m/n (no prefix), but herdr
@@ -40,6 +75,7 @@ description = "Herdscope"
 [terminal]
 # New interactive panes use this shell. Left empty, herdr honors $SHELL -- and
 # some environments (containers, remote logins) export SHELL=/bin/bash, which
-# silently drops Oh My Zsh. install.sh rewrites this path per machine, since
-# Homebrew installs zsh under /opt/homebrew or /usr/local on macOS.
-default_shell = "/usr/bin/zsh"
+# silently drops Oh My Zsh. /bin/zsh is valid everywhere this file is linked:
+# macOS ships it, and Debian/Ubuntu/Arch link /bin to /usr/bin. windows/apply.ps1
+# drops this line from the Windows copy.
+default_shell = "/bin/zsh"
