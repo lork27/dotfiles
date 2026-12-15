@@ -3,7 +3,8 @@
 
 Filters themes to match the current OS appearance (light or dark), previews
 changes in real time across Ghostty (and Herdr/Claude Code via terminal
-palette), Zed, and VS Code, and keeps light/dark selections independent.
+palette), Zed, VS Code, and OpenCode, and keeps light/dark selections
+independent.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ GHOSTTY_DIR = Path.home() / ".config" / "ghostty"
 GHOSTTY_THEME_CONF = GHOSTTY_DIR / "theme.conf"
 HERDR_CONFIG = Path(os.environ.get("HERDR_CONFIG_PATH") or Path.home() / ".config/herdr/config.toml")
 ZED_SETTINGS = Path.home() / ".config" / "zed" / "settings.json"
+OPENCODE_CONFIG_DIR = Path.home() / ".config" / "opencode"
+OPENCODE_CLI_JSON = OPENCODE_CONFIG_DIR / "cli.json"
 
 
 def find_catalog_path() -> Path:
@@ -318,6 +321,60 @@ def update_vscode(light: dict[str, Any], dark: dict[str, Any], os_mode: str) -> 
     atomic_write(settings_path, json.dumps(data, indent=4, ensure_ascii=False) + "\n")
 
 
+# Theme names shipped with opencode v2 (packages/cli-rs/.../theme/generated/themes.json).
+OPENCODE_BUILTIN_THEMES = {
+    "aura", "ayu", "carbonfox", "catppuccin", "catppuccin-frappe", "catppuccin-macchiato",
+    "cobalt2", "cursor", "dracula", "everforest", "flexoki", "github", "gruvbox",
+    "kanagawa", "lucent-orng", "material", "matrix", "mercury", "monokai", "nightowl",
+    "nord", "one-dark", "opencode", "opencode-classic", "orng", "osaka-jade", "palenight",
+    "rosepine", "solarized", "synthwave84", "tokyonight", "vercel", "vesper", "zenburn",
+}
+
+
+def update_opencode(light: dict[str, Any], dark: dict[str, Any], os_mode: str) -> None:
+    """Point OpenCode at the selected theme for the current OS mode.
+
+    Themes without an "opencode" catalog entry are skipped so a manual
+    selection survives, and an existing cli.json is required so a machine
+    without OpenCode never grows one. Themes map either to an OpenCode
+    built-in or to a generated file in ~/.config/opencode/themes/ (see
+    themes/opencode/gen-themes.py); a missing theme file is left alone
+    rather than breaking the OpenCode config.
+    """
+    if not OPENCODE_CLI_JSON.is_file():
+        return
+    entry = dark if os_mode == "dark" else light
+    name = entry.get("opencode")
+    if not name:
+        return
+    themes_dir = OPENCODE_CONFIG_DIR / "themes"
+    if name not in OPENCODE_BUILTIN_THEMES and not (themes_dir / f"{name}.json").exists():
+        return
+    raw = ""
+    try:
+        raw = OPENCODE_CLI_JSON.read_text(encoding="utf-8")
+        data = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        # cli.json may carry comments; reuse the JSONC stripper, accepting that
+        # comments are lost on rewrite (same trade-off as the Zed updater).
+        try:
+            data = json.loads(strip_jsonc(raw)) if raw.strip() else {}
+        except ValueError:
+            return
+    if not isinstance(data, dict):
+        return
+    theme = data.get("theme")
+    if not isinstance(theme, dict):
+        theme = {}
+    theme["name"] = name
+    theme["mode"] = os_mode
+    data["theme"] = theme
+    updated = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if updated == raw:
+        return  # arrow-key previews shouldn't churn the file or reload OpenCode
+    atomic_write(OPENCODE_CLI_JSON, updated)
+
+
 def write_herdr(content: str) -> None:
     if HERDR_CONFIG.read_text(encoding="utf-8") == content:
         return
@@ -357,6 +414,7 @@ def snapshot_configs() -> dict[str, str | None]:
         ("ghostty", GHOSTTY_THEME_CONF),
         ("zed", ZED_SETTINGS),
         ("vscode", vscode_settings_path()),
+        ("opencode", OPENCODE_CLI_JSON),
     ):
         if path is not None and path.exists():
             try:
@@ -389,6 +447,9 @@ def restore_snapshot(snap: dict[str, str | None]) -> None:
     if vs_path is not None and snap["vscode"] is not None:
         atomic_write(vs_path, snap["vscode"])
 
+    if snap["opencode"] is not None and OPENCODE_CLI_JSON.is_file():
+        atomic_write(OPENCODE_CLI_JSON, snap["opencode"])
+
 
 def apply_themes(
     by_id: dict[str, dict[str, Any]],
@@ -401,6 +462,7 @@ def apply_themes(
     update_herdr(light, dark)
     update_zed(light, dark)
     update_vscode(light, dark, os_mode)
+    update_opencode(light, dark, os_mode)
 
 
 def hex_to_fg(hex_color: str) -> str:

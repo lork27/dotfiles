@@ -500,6 +500,15 @@ install_yorha_themes() {
   link_file themes/ghostty/yorha-dark-v2 .config/ghostty/themes/yorha-dark-v2
   link_file themes/ghostty/yorha-oled-v2 .config/ghostty/themes/yorha-oled-v2
   link_file themes/ghostty/oxocarbon-oled .config/ghostty/themes/oxocarbon-oled
+  # OpenCode reads custom themes from ~/.config/opencode/themes/*.json (V1 format,
+  # auto-migrated by opencode v2). Regenerate with themes/opencode/gen-themes.py.
+  if [[ -d "$SCRIPT_DIR/themes/opencode" ]]; then
+    local theme_json
+    for theme_json in "$SCRIPT_DIR"/themes/opencode/*.json; do
+      [[ -e "$theme_json" ]] || continue
+      link_file "themes/opencode/$(basename "$theme_json")" ".config/opencode/themes/$(basename "$theme_json")"
+    done
+  fi
   link_file bin/change-theme .local/bin/change-theme
 
   if command -v code >/dev/null 2>&1; then

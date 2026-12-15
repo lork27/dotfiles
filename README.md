@@ -168,6 +168,16 @@ apps, so light/dark mode follows the OS appearance everywhere:
   Ghostty config defaults to `theme = light:yorha,dark:yorha-dark` and loads an
   optional runtime override from `~/.config/ghostty/theme.conf` written by
   `change-theme`.
+- `themes/opencode/*.json` links into `~/.config/opencode/themes/`; these are
+  V1-format palettes (auto-migrated by OpenCode v2) generated from the Ghostty
+  files with `python3 themes/opencode/gen-themes.py` — rerun it after editing
+  `themes/ghostty/*` and commit the output. Entries in `themes/catalog.json`
+  without an `opencode` key (for example Modus Vivendi) leave the current
+  OpenCode selection untouched; entries with one write the name and an explicit
+  mode into `~/.config/opencode/cli.json`, which must already exist for the
+  update to apply. OpenCode follows along the next time `change-theme` runs
+  rather than switching on its own like Ghostty and Zed do. The links are
+  skipped inside WSL2, matching the Ghostty/Zed behavior there.
 - `themes/vscode/yorha-*.vsix` is installed as the `yorha.yorha-theme` VS Code
   extension (only when the `code` CLI is available), alongside the official VS Code
   theme extensions listed in `themes/catalog.json`; VS Code settings select them
@@ -192,7 +202,8 @@ apps, so light/dark mode follows the OS appearance everywhere:
 ### Interactive Theme Switcher (`change-theme`)
 
 Run `change-theme` on macOS, Linux, or Windows PowerShell to interactively switch
-themes in real time across Ghostty (or Windows Terminal), Herdr, Zed, and VS Code:
+themes in real time across Ghostty (or Windows Terminal), Herdr, Zed, VS Code,
+and OpenCode (macOS and Linux only):
 
 - Reads the shared catalog in `themes/catalog.json` (YoRHa, Catppuccin, Gruvbox,
   Tokyo Night, Rosé Pine, One, Solarized, Everforest, Kanagawa, plus pure-black

@@ -22,6 +22,7 @@
       "appearance": "light",
       "ghostty": "yorha",
       "zed": "Yorha",
+      "opencode": "yorha-light",
       "vscode": "Yorha",
       "windowsTerminal": "Yorha",
       "swatches": ["#d1cdb7", "#3f3b33", "#7e4226", "#4c593a", "#44586a", "#6b4c55"]
@@ -32,6 +33,7 @@
       "appearance": "light",
       "ghostty": "yorha-light-v2",
       "zed": "Yorha Light v2",
+      "opencode": "yorha-light-v2",
       "vscode": "Yorha Light v2",
       "windowsTerminal": "Yorha Light v2",
       "herdr": {
@@ -58,6 +60,7 @@
       "appearance": "light",
       "ghostty": "Catppuccin Latte",
       "zed": "Catppuccin Latte",
+      "opencode": "catppuccin",
       "vscode": "Catppuccin Latte",
       "windowsTerminal": "Catppuccin Latte",
       "swatches": ["#eff1f5", "#4c4f69", "#d20f39", "#40a02b", "#1e66f5", "#ea76cb"]
@@ -68,6 +71,7 @@
       "appearance": "light",
       "ghostty": "Gruvbox Light",
       "zed": "Gruvbox Light",
+      "opencode": "gruvbox",
       "vscode": "Gruvbox Light Medium",
       "windowsTerminal": "Gruvbox Light",
       "swatches": ["#fbf1c7", "#3c3836", "#cc241d", "#98971a", "#458588", "#b16286"]
@@ -78,6 +82,7 @@
       "appearance": "light",
       "ghostty": "TokyoNight Day",
       "zed": "Tokyo Night Light",
+      "opencode": "tokyonight",
       "vscode": "Tokyo Night Light",
       "windowsTerminal": "Tokyo Night Day",
       "swatches": ["#e1e2e7", "#3760bf", "#f52a65", "#587539", "#2e7de9", "#9854f1"]
@@ -88,6 +93,7 @@
       "appearance": "light",
       "ghostty": "Rose Pine Dawn",
       "zed": "Rosé Pine Dawn",
+      "opencode": "rosepine",
       "vscode": "Rosé Pine Dawn",
       "windowsTerminal": "Rosé Pine Dawn",
       "swatches": ["#faf4ed", "#575279", "#b4637a", "#286983", "#56949f", "#907aa9"]
@@ -98,6 +104,7 @@
       "appearance": "light",
       "ghostty": "Atom One Light",
       "zed": "One Light",
+      "opencode": "one-dark",
       "vscode": "Atom One Light",
       "windowsTerminal": "One Light",
       "swatches": ["#f9f9f9", "#2a2c33", "#de3e35", "#3f953a", "#2f5af3", "#950095"]
@@ -108,6 +115,7 @@
       "appearance": "light",
       "ghostty": "iTerm2 Solarized Light",
       "zed": "Solarized Light",
+      "opencode": "solarized",
       "vscode": "Solarized Light",
       "windowsTerminal": "Solarized Light",
       "swatches": ["#fdf6e3", "#657b83", "#dc322f", "#859900", "#268bd2", "#d33682"]
@@ -118,6 +126,7 @@
       "appearance": "light",
       "ghostty": "Everforest Light Med",
       "zed": "Everforest Light",
+      "opencode": "everforest",
       "vscode": "Everforest Light",
       "windowsTerminal": "Everforest Light",
       "swatches": ["#efebd4", "#5c6a72", "#f85552", "#8da101", "#3a94c5", "#df69ba"]
@@ -128,6 +137,7 @@
       "appearance": "light",
       "ghostty": "Kanagawa Lotus",
       "zed": "Kanagawa Lotus",
+      "opencode": "kanagawa",
       "vscode": "Kanagawa Lotus",
       "windowsTerminal": "Kanagawa Lotus",
       "swatches": ["#f2ecbc", "#545464", "#c84053", "#6f894e", "#4d699b", "#b35b79"]
@@ -138,6 +148,7 @@
       "appearance": "dark",
       "ghostty": "yorha-dark",
       "zed": "Yorha Dark",
+      "opencode": "yorha-dark",
       "vscode": "Yorha Dark",
       "windowsTerminal": "Yorha Dark",
       "swatches": ["#2b2823", "#d1cdb7", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
@@ -148,6 +159,7 @@
       "appearance": "dark",
       "ghostty": "yorha-dark-v2",
       "zed": "Yorha Dark v2",
+      "opencode": "yorha-dark-v2",
       "vscode": "Yorha Dark v2",
       "windowsTerminal": "Yorha Dark v2",
       "herdr": {
@@ -174,6 +186,7 @@
       "appearance": "dark",
       "ghostty": "yorha-oled",
       "zed": "Yorha OLED",
+      "opencode": "yorha-oled",
       "vscode": "Yorha OLED",
       "windowsTerminal": "Yorha OLED",
       "swatches": ["#000000", "#d1cdb7", "#c98a6b", "#a3ad84", "#8fa3b5", "#b496a0"]
@@ -184,6 +197,7 @@
       "appearance": "dark",
       "ghostty": "yorha-oled-v2",
       "zed": "Yorha OLED v2",
+      "opencode": "yorha-oled-v2",
       "vscode": "Yorha OLED v2",
       "windowsTerminal": "Yorha OLED v2",
       "herdr": {
@@ -210,6 +224,7 @@
       "appearance": "dark",
       "ghostty": "Catppuccin Mocha",
       "zed": "Catppuccin Mocha",
+      "opencode": "catppuccin",
       "vscode": "Catppuccin Mocha",
       "windowsTerminal": "Catppuccin Mocha",
       "swatches": ["#1e1e2e", "#cdd6f4", "#f38ba8", "#a6e3a1", "#89b4fa", "#f5c2e7"]
@@ -220,6 +235,7 @@
       "appearance": "dark",
       "ghostty": "Gruvbox Dark",
       "zed": "Gruvbox Dark",
+      "opencode": "gruvbox",
       "vscode": "Gruvbox Dark Medium",
       "windowsTerminal": "Gruvbox Dark",
       "swatches": ["#282828", "#ebdbb2", "#cc241d", "#98971a", "#458588", "#b16286"]
@@ -230,6 +246,7 @@
       "appearance": "dark",
       "ghostty": "TokyoNight",
       "zed": "Tokyo Night",
+      "opencode": "tokyonight",
       "vscode": "Tokyo Night",
       "windowsTerminal": "Tokyo Night",
       "swatches": ["#1a1b26", "#c0caf5", "#f7768e", "#9ece6a", "#7aa2f7", "#bb9af7"]
@@ -240,6 +257,7 @@
       "appearance": "dark",
       "ghostty": "Rose Pine",
       "zed": "Rosé Pine",
+      "opencode": "rosepine",
       "vscode": "Rosé Pine",
       "windowsTerminal": "Rosé Pine",
       "swatches": ["#191724", "#e0def4", "#eb6f92", "#31748f", "#9ccfd8", "#c4a7e7"]
@@ -250,6 +268,7 @@
       "appearance": "dark",
       "ghostty": "Atom One Dark",
       "zed": "One Dark",
+      "opencode": "one-dark",
       "vscode": "One Dark Pro",
       "windowsTerminal": "One Dark",
       "swatches": ["#21252b", "#abb2bf", "#e06c75", "#98c379", "#61afef", "#c678dd"]
@@ -260,6 +279,7 @@
       "appearance": "dark",
       "ghostty": "iTerm2 Solarized Dark",
       "zed": "Solarized Dark",
+      "opencode": "solarized",
       "vscode": "Solarized Dark",
       "windowsTerminal": "Solarized Dark",
       "swatches": ["#002b36", "#839496", "#dc322f", "#859900", "#268bd2", "#d33682"]
@@ -270,6 +290,7 @@
       "appearance": "dark",
       "ghostty": "Everforest Dark Med",
       "zed": "Everforest Dark",
+      "opencode": "everforest",
       "vscode": "Everforest Dark",
       "windowsTerminal": "Everforest Dark",
       "swatches": ["#232a2e", "#d3c6aa", "#e67e80", "#a7c080", "#7fbbb3", "#d699b6"]
@@ -280,6 +301,7 @@
       "appearance": "dark",
       "ghostty": "Kanagawa Wave",
       "zed": "Kanagawa Wave",
+      "opencode": "kanagawa",
       "vscode": "Kanagawa Wave",
       "windowsTerminal": "Kanagawa Wave",
       "swatches": ["#1f1f28", "#dcd7ba", "#c34043", "#76946a", "#7e9cd8", "#957fb8"]
@@ -300,6 +322,7 @@
       "appearance": "dark",
       "ghostty": "oxocarbon-oled",
       "zed": "Oxocarbon OLED",
+      "opencode": "oxocarbon-oled",
       "vscode": "Oxocarbon OLED",
       "windowsTerminal": "Oxocarbon OLED",
       "swatches": ["#000000", "#f2f4f8", "#ee5396", "#42be65", "#78a9ff", "#3ddbd9"]
